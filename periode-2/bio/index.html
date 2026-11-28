@@ -323,10 +323,14 @@ const SECTIES = [
     model: "Het is moeilijk om te bepalen wanneer de eisprong precies is. Die hoeft niet op dag 14 te gebeuren, maar kan ook vroeger of later zijn." },
   { type: "mc", v: "Binnen hoeveel uur na de seks moet een vrouw de morning-afterpil innemen?", opties: ["72 uur", "12 uur", "24 uur", "7 dagen"], bron: BRON.nood,
     uitleg: "Binnen 72 uur, en hoe eerder hoe kleiner de kans op zwangerschap. Bijwerkingen kunnen zijn: overgeven en buikpijn." },
-  { type: "mc", v: "Sanne is in week 2 van haar strip één pil vergeten (meer dan 12 uur te laat). Wat moet ze doen volgens bron 7?", opties: ["de vergeten tablet innemen en de strip afmaken", "contact opnemen met haar arts", "direct stoppen en met de pauzeweek beginnen", "7 dagen een condoom gebruiken en de pauzeweek overslaan"], bron: BRON.nood,
-    uitleg: "In week 2: neem de vergeten tablet in en maak de strip af." },
-  { type: "mc", v: "Lisa is in week 1 één pil vergeten. In de week daarvoor heeft ze seks gehad. Wat moet ze doen?", opties: ["contact opnemen met haar arts", "de vergeten tablet innemen en de strip afmaken", "de pauzeweek overslaan", "niets, één pil vergeten is geen probleem"], bron: BRON.nood,
-    uitleg: "Week 1 en wél seks gehad in de week vóór het vergeten → neem contact op met je arts. Zonder seks: neem de tablet in, gebruik 7 dagen een condoom en maak de strip af." },
+  { type: "open", v: "Leg uit hoe de pil een zwangerschap voorkomt. Noem de hormonen en twee manieren waarop de pil werkt.", groepen: [
+      { naam: "oestrogeen en progesteron", woorden: ["oestrogeen", "progesteron"] },
+      { naam: "geen rijping van eicellen", woorden: ["rijp"] },
+      { naam: "geen eisprong / ovulatie", woorden: ["eisprong", "ovulatie"] },
+      { naam: "slijm bij de baarmoedermond dikker", woorden: ["slijm"] } ], bron: BRON.voorkomen,
+    model: "De pil bevat de hormonen oestrogeen en progesteron. Die zorgen ervoor dat er geen eicellen rijpen en dat er geen eisprong plaatsvindt. Ook maken ze het slijm bij de baarmoedermond dikker, waardoor zaadcellen moeilijker de baarmoeder in komen." },
+  { type: "mc", v: "Hoe werkt de morning-afterpil?", opties: ["hij onderdrukt de ovulatie en voorkomt de innesteling van de bevruchte eicel", "hij doodt de zaadcellen in de vagina", "hij beëindigt een zwangerschap van een paar weken", "hij beschermt tegen soa’s"], bron: BRON.nood,
+    uitleg: "De morning-afterpil onderdrukt de ovulatie en voorkomt de innesteling van de bevruchte eicel. Een zwangerschap beëindigen gebeurt met een abortus." },
   { type: "mc", v: "Tot hoeveel weken zwangerschap mag een abortus in Nederland?", opties: ["24 weken", "12 weken", "6 weken", "72 uur"], bron: BRON.nood,
     uitleg: "Abortus mag alleen als de vrouw niet langer dan 24 weken zwanger is. Ze krijgt in de kliniek eerst een gesprek." }
  ]},
