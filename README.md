@@ -10,6 +10,7 @@ Live: https://vloothuis.github.io/alexander-school/
 | `engine/` | De toets-engine (`toets.js`, `toets.css`). Gedeeld door alle toetsen. |
 | `sjabloon/` | Voorbeeldtoets met elk vraagtype. Kopieer deze map voor een nieuwe toets. |
 | `periode-2/bio/` | Biologie H11: voortplanting en erfelijkheid. |
+| `periode-2/aardrijkskunde/` | Aardrijkskunde: exogene processen en het landschap van Nederland. |
 
 ## Een nieuwe toets maken
 
