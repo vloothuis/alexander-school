@@ -264,14 +264,32 @@ const Toets = (() => {
       </main>`;
     if (fouten.length) console.error("Fouten in het vragenbestand:", fouten);
 
+    // Instellingen uit de link overnemen: ?code=1234&delen=man,vrouw&max=5
+    const alleIds = def.secties.map(s => s.id);
+    if (params.has("delen")) {
+      const gekozen = params.get("delen").split(",");
+      document.querySelectorAll('input[name="sectie"]').forEach(i => i.checked = gekozen.includes(i.value));
+    }
+    if ([...$("#max").options].some(o => o.value === params.get("max"))) $("#max").value = params.get("max");
+
     $("#start").onclick = () => {
       const ids = [...document.querySelectorAll('input[name="sectie"]:checked')].map(i => i.value);
       if (!ids.length) { alert("Kies minstens één onderdeel."); return; }
       let code = parseInt($("#code").value, 10);
       if (!(code > 0)) code = 1000 + Math.floor(Math.random() * 90000);
       const max = Number($("#max").value);
+      // Zet alles wat de toets bepaalt in de adresbalk, zodat de link precies deze toets geeft.
+      const p = new URLSearchParams({ code });
+      if (ids.length < alleIds.length) p.set("delen", ids.join(","));
+      if (max) p.set("max", max);
+      history.replaceState(null, "", "?" + p);
       $("#setup").classList.add("verborgen");
-      $("#info").innerHTML = `Toetscode: <span class="code">${code}</span>`;
+      $("#info").innerHTML = `Toetscode: <span class="code">${code}</span>
+        <button class="secundair" id="kopieer" style="padding:4px 10px;margin-left:10px">Kopieer link naar deze toets</button>
+        <div style="font-size:.85rem;color:#555">Probleem met een vraag? Stuur deze link naar je docent. Wie hem opent, krijgt precies dezelfde toets.</div>`;
+      $("#kopieer").onclick = () => navigator.clipboard.writeText(location.href).then(
+        () => { $("#kopieer").textContent = "Link gekopieerd ✔"; },
+        () => prompt("Kopieer deze link:", location.href));
       $("#info").classList.remove("verborgen");
       toon(stelSamen(code, ids, max));
     };
@@ -279,9 +297,12 @@ const Toets = (() => {
     $("#foutOpnieuw").onclick = () => toon(resultaat.filter(r => r.score < 1).map(r => ({ q: r.q, sectie: r.sectie })));
     $("#opnieuw").onclick = () => {
       $("#toets").innerHTML = ""; $("#code").value = "";
+      history.replaceState(null, "", location.pathname);
       ["#uitslag", "#knoppen", "#info"].forEach(s => $(s).classList.add("verborgen"));
       $("#setup").classList.remove("verborgen");
     };
+    // Een gedeelde link start direct dezelfde toets.
+    if (parseInt(params.get("code"), 10) > 0) $("#start").click();
   }
 
   return { start, figuur, marker, _stelSamen: stelSamen, _controleer: () => controleer() };

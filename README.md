@@ -26,7 +26,7 @@ Live: https://vloothuis.github.io/alexander-school/
 - Bij meerkeuze kiest de engine elke keer andere foute antwoorden uit `fout`, en schudt de volgorde.
 - Bij koppelvragen met `aantal` kiest de engine een deel van de paren.
 - De leerling kan kiezen hoeveel onderwerpen per onderdeel (alle, 3, 5 of 8).
-- Elke toets heeft een **toetscode**. Dezelfde code met dezelfde keuzes geeft precies dezelfde toets. Een docent kan zo een vaste versie delen met `?code=1234` achter de link.
+- Elke toets heeft een **toetscode**. Bij de start zet de engine de code, de gekozen onderdelen en het aantal in de adresbalk, bijvoorbeeld `?code=1234&delen=man,vrouw&max=5`. Wie die link opent, krijgt direct precies dezelfde toets. Zo kan een leerling bij een probleem de exacte toets delen, en kan een docent een vaste versie uitdelen. De knop "Kopieer link naar deze toets" kopieert de link.
 
 ## Vraagtypen
 
