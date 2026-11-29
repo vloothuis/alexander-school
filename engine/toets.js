@@ -53,22 +53,33 @@ const Toets = (() => {
           if (q.fig && !figuren[q.fig]) fouten.push(`${waar}: figuur "${q.fig}" bestaat niet`);
           if (q.type === "mc" && q.fout && q.fout.length < 1) fouten.push(`${waar}: minstens één fout antwoord nodig`);
           if (q.type === "label" && Object.keys(q.labels || {}).length < 4) fouten.push(`${waar}: minstens 4 labels nodig`);
+          if (q.uitleggen && (!q.uitleggen.v || !q.uitleggen.groepen || !q.uitleggen.model)) fouten.push(`${waar}: "uitleggen" heeft v, groepen en model nodig`);
           if (q.bron && def.bronnen && !def.bronnen[q.bron] && /^[a-z0-9_-]+$/i.test(q.bron)) fouten.push(`${waar}: bron "${q.bron}" staat niet in bronnen`);
         });
       });
     });
+    (def.begrippen || []).forEach((b, i) => { if (!b.term || !b.uitleg) fouten.push(`begrip ${i + 1}: term of uitleg ontbreekt`); });
     return fouten;
   }
 
   /* ---------- van definitie naar concrete vraag ---------- */
   // Een "instantie" bevat alles wat nodig is om te tonen en na te kijken, zodat
   // "foute vragen opnieuw" precies dezelfde vraag kan laten zien.
+  // Een label mag met "het " beginnen; standaard is het lidwoord "de".
+  const kaal = v => v.replace(/^(de|het) /, "");
+  const metLidwoord = v => /^(de|het) /.test(v) ? v : "de " + v;
+
+  // Oefenmodus: een labelvraag wordt een plaat waarbij elk nummer een begrip krijgt.
+  function plaat(q) {
+    const e = Object.entries(q.labels);
+    return { type: "koppel", fig: q.fig, bron: q.bron, v: "Zet bij elk nummer in de figuur het juiste begrip.",
+      paren: e.map(([n, v]) => [`Nummer ${n}`, kaal(v)]), keuzes: schud(e.map(([, v]) => kaal(v))),
+      uitleg: e.map(([n, v]) => `${n} = ${kaal(v)}`).join(", ") + "." };
+  }
+
   function maak(q) {
     if (q.type === "label") {
       const nummers = (q.vraag || Object.keys(q.labels)).map(String);
-      // Een label mag met "het " beginnen; standaard is het lidwoord "de".
-      const kaal = v => v.replace(/^(de|het) /, "");
-      const metLidwoord = v => /^(de|het) /.test(v) ? v : "de " + v;
       const n = kies(nummers), vol = metLidwoord(q.labels[n]), naam = kaal(q.labels[n]);
       const anderen = Object.entries(q.labels).filter(([k]) => k !== n).map(([k, v]) => [k, kaal(v)]);
       const omgekeerd = rng() < 0.5;
@@ -103,9 +114,18 @@ const Toets = (() => {
     if (q.type === "koppel") return `<table class="koppel">` + q.paren.map((p, i) =>
       `<tr><td><strong>${esc(p[0])}</strong></td><td><select name="${id}_${i}"><option value="">– kies –</option>` +
       q.keuzes.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join("") + `</select></td></tr>`).join("") + `</table>`;
+    if (q.type === "volgorde" && q.tijdlijn) return `<div class="tijdlijn">
+      <p class="hint">Tik de stappen aan in de goede volgorde (eerste of oudste eerst). Tik in de tijdlijn op een stap om hem terug te zetten.</p>
+      <ol class="tl-rij"></ol><div class="tl-pool">` +
+      q.getoond.map(st => `<button type="button" class="tl-item" data-stap="${esc(st)}">${esc(st)}</button>`).join("") + `</div></div>`;
     if (q.type === "volgorde") return `<p style="margin:4px 0;font-size:.9rem">Geef elke stap een nummer (1 = eerst).</p><table class="koppel">` +
       q.getoond.map(st => `<tr><td><select data-stap="${esc(st)}" name="${id}_v"><option value="">–</option>` +
         q.stappen.map((_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("") + `</select></td><td>${esc(st)}</td></tr>`).join("") + `</table>`;
+  }
+
+  function vraagHtml(q, id, nr) {
+    return `<div class="vraag" id="${id}"><h3><span class="nr">${nr}</span>${esc(q.v)}<span class="type">${q.tijdlijn ? "tijdlijn" : TYPENAAM[q.type]}</span></h3>` +
+      (q.fig ? `<div class="figuur">${figuren[q.fig]()}</div>` : "") + invoer(q, id) + `<div class="fb"></div></div>`;
   }
 
   function toon(lijst) {
@@ -117,9 +137,7 @@ const Toets = (() => {
       for (const item of vragen) {
         const q = item.q, id = "q" + (++nr);
         actief.push({ ...item, id });
-        html += `<div class="vraag" id="${id}"><h3><span class="nr">${nr}</span>${esc(q.v)}<span class="type">${TYPENAAM[q.type]}</span></h3>`;
-        if (q.fig) html += `<div class="figuur">${figuren[q.fig]()}</div>`;
-        html += invoer(q, id) + `<div class="fb"></div></div>`;
+        html += vraagHtml(q, id, nr);
       }
     }
     $("#toets").innerHTML = html;
@@ -169,10 +187,11 @@ const Toets = (() => {
     }
     if (q.type === "volgorde") {
       let n = 0;
-      const regels = [...el.querySelectorAll(`select[name="${id}_v"]`)].map(s => {
-        const st = s.dataset.stap, juist = q.stappen.indexOf(st) + 1, ok = Number(s.value) === juist;
+      const keuze = volgordeKeuze(el, id);
+      const regels = Object.entries(keuze).map(([st, gekozen]) => {
+        const juist = q.stappen.indexOf(st) + 1, ok = Number(gekozen) === juist;
         if (ok) n++;
-        return { st, juist, gekozen: s.value, ok };
+        return { st, juist, gekozen, ok };
       }).sort((a, b) => a.juist - b.juist);
       score = n / q.stappen.length;
       html = `<div class="kop ${score === 1 ? "ok" : "nok"}">${n} van ${q.stappen.length} stappen op de juiste plek</div><ol>` +
@@ -181,12 +200,23 @@ const Toets = (() => {
     }
     if (q.bron) html += `<div class="bron">📖 Hier vind je de uitleg: ${esc(bronTekst(q.bron))}</div>`;
     $(".fb", el).innerHTML = `<div class="feedback ${score === 1 ? "goed" : score === 0 ? "fout" : "half"}">${html}</div>`;
-    el.querySelectorAll("input,textarea,select").forEach(x => x.disabled = true);
+    el.querySelectorAll("input,textarea,select,button").forEach(x => x.disabled = true);
     return score;
+  }
+
+  // Geeft per stap de gekozen plaats ("" als die nog niet gekozen is).
+  function volgordeKeuze(el, id) {
+    const uit = {};
+    if ($(".tijdlijn", el)) {
+      el.querySelectorAll(".tl-pool .tl-item").forEach(b => uit[b.dataset.stap] = "");
+      el.querySelectorAll(".tl-rij .tl-item").forEach((b, i) => uit[b.dataset.stap] = String(i + 1));
+    } else el.querySelectorAll(`select[name="${id}_v"]`).forEach(s => uit[s.dataset.stap] = s.value);
+    return uit;
   }
 
   function beantwoord({ q, id }) {
     const el = $("#" + id);
+    if ($(".tijdlijn", el)) return !$(".tl-pool .tl-item", el);
     if (q.type === "mc") return !!$(`input[name="${id}"]:checked`, el);
     if (q.type === "open") return $("textarea", el).value.trim() !== "";
     return [...el.querySelectorAll("select")].every(s => s.value);
@@ -229,6 +259,129 @@ const Toets = (() => {
     return lijst;
   }
 
+  /* ---------- oefenmodus: één vraag per scherm ---------- */
+  let oefen = null;
+  function oefenLijst(code, sectieIds, max) {
+    rng = zaai(code);
+    const lijst = [];
+    for (const s of def.secties) {
+      if (!sectieIds.includes(s.id)) continue;
+      let ow = schud(s.onderwerpen);
+      if (max) ow = ow.slice(0, max);
+      const deel = [];
+      ow.forEach(o => (o.varianten || [o]).forEach(q => {
+        if (q.type === "label") { deel.push([plaat(q)]); return; }
+        const groep = [{ ...maak(q), tijdlijn: q.type === "volgorde" }];
+        if (q.type === "volgorde" && q.uitleggen) groep.push({ type: "open", bron: q.bron, ...q.uitleggen });
+        deel.push(groep);
+      }));
+      // Groepen schudden, maar een tijdlijn en zijn uitlegvraag blijven bij elkaar.
+      schud(deel).forEach(g => g.forEach(q => lijst.push({ q, sectie: s.id, keer: 0 })));
+    }
+    return lijst;
+  }
+
+  function oefenStart(code, ids, max) {
+    oefen = { rij: oefenLijst(code, ids, max), i: 0, inEen: 0, uniek: 0 };
+    oefen.uniek = oefen.rij.length;
+    $("#oefenbalk").classList.remove("verborgen");
+    oefenToon();
+  }
+
+  function oefenToon() {
+    const it = oefen.rij[oefen.i];
+    if (!it) { $("#oefenvoortgang").innerHTML = `<div class="balk"><span style="width:100%"></span></div>`; return oefenKlaar(); }
+    $("#oefenvoortgang").innerHTML = `<div class="balk"><span style="width:${Math.round(oefen.i / oefen.rij.length * 100)}%"></span></div>
+      <div class="tel">Vraag ${oefen.i + 1} van ${oefen.rij.length} · ${oefen.inEen} in één keer goed${it.keer ? " · <strong>herhaling</strong>" : ""}</div>`;
+    if (it.q.type === "mc") it.q = { ...it.q, opties: schud(it.q.opties) };
+    if (it.q.type === "volgorde") it.q = { ...it.q, getoond: schud(it.q.stappen) };
+    $("#toets").innerHTML = vraagHtml(it.q, "q1", oefen.i + 1);
+    $("#controleer").classList.remove("verborgen");
+    $("#volgende").classList.add("verborgen");
+    const ta = $("#toets textarea"); if (ta) ta.focus();
+  }
+
+  function oefenControleer() {
+    const it = oefen.rij[oefen.i];
+    if (!beantwoord({ q: it.q, id: "q1" }) && !confirm("Je hebt nog niet alles beantwoord. Toch controleren?")) return;
+    const score = kijkNa({ q: it.q, id: "q1" });
+    if (score === 1 && !it.keer) oefen.inEen++;
+    if (score < 1 && it.keer < 2) oefen.rij.push({ ...it, keer: it.keer + 1 });
+    if (score < 1 && it.keer < 2) $(".fb", $("#q1")).insertAdjacentHTML("beforeend", `<div class="hint">Deze vraag komt later in deze ronde nog een keer terug.</div>`);
+    $("#controleer").classList.add("verborgen");
+    $("#volgende").classList.remove("verborgen");
+    $("#volgende").focus();
+  }
+
+  function oefenKlaar() {
+    $("#toets").innerHTML = `<div class="blok"><div class="score">Klaar!</div>
+      <p>${oefen.inEen} van de ${oefen.uniek} vragen had je in één keer goed.</p>
+      <p>Kies "Stoppen" om terug te gaan naar het startscherm. Daar kun je opnieuw oefenen of de toets of flashcards kiezen.</p></div>`;
+    $("#controleer").classList.add("verborgen");
+    $("#volgende").classList.add("verborgen");
+  }
+
+  /* ---------- flashcards ---------- */
+  // Per begrip bewaren we alleen een bakjenummer (0-5) in localStorage. Zie het dreigingsmodel in README.md.
+  const opslag = () => "toets-kaarten:" + location.pathname;
+  function laadBakjes() {
+    try {
+      const d = JSON.parse(localStorage.getItem(opslag()) || "{}");
+      return d && typeof d === "object" && !Array.isArray(d) ? d : {};
+    } catch (e) { return {}; }
+  }
+  function bewaarBakjes(d) { try { localStorage.setItem(opslag(), JSON.stringify(d)); } catch (e) { /* privémodus: niet bewaren */ } }
+  const bakje = (d, t) => { const n = Number(d[t]); return Number.isInteger(n) && n >= 0 && n <= 5 ? n : 0; };
+
+  let kaart = null;
+  function kaartenStart(ids) {
+    const bakjes = laadBakjes();
+    const alle = (def.begrippen || []).filter(b => !b.sectie || ids.includes(b.sectie));
+    rng = Math.random;
+    // Kaarten in een laag bakje (nog niet gekend) eerst.
+    const stapel = schud(alle).sort((a, b) => bakje(bakjes, a.term) - bakje(bakjes, b.term));
+    kaart = { alle, stapel, bakjes, om: false, gedaan: 0, andersom: kaart ? kaart.andersom : false };
+    kaartToon();
+  }
+  function kaartToon() {
+    const k = kaart, b = k.stapel[0];
+    const gekend = k.alle.filter(x => bakje(k.bakjes, x.term) >= 3).length;
+    let html = `<div class="kaartbalk"><span>Nog ${k.stapel.length} kaarten in deze ronde · ${gekend} van ${k.alle.length} begrippen goed gekend</span>
+      <label><input type="checkbox" id="andersom" ${k.andersom ? "checked" : ""}> Andersom (eerst de uitleg)</label></div>`;
+    if (!k.alle.length) html += `<div class="blok">Voor deze onderdelen zijn nog geen flashcards.</div>`;
+    else if (!b) html += `<div class="blok"><div class="score">Ronde klaar!</div><p>Je hebt ${k.gedaan} kaarten bekeken.</p>
+      <button id="kaartRonde">Nog een ronde</button></div>`;
+    else {
+      const voor = k.andersom ? b.uitleg : b.term, achter = k.andersom ? b.term : b.uitleg;
+      html += `<div class="kaart ${k.om ? "om" : ""}" id="kaart" tabindex="0">
+        <div class="voor">${esc(voor)}</div>
+        ${k.om ? `<div class="achter">${esc(achter)}${b.bron ? `<div class="bron">📖 ${esc(bronTekst(b.bron))}</div>` : ""}</div>` :
+          `<div class="hint">Bedenk eerst zelf ${k.andersom ? "welk begrip dit is" : "wat dit betekent"}. Tik dan op de kaart.</div>`}
+      </div>
+      <div class="kaartknoppen">${k.om
+        ? `<button id="kaartNiet" class="secundair">✘ Nog niet</button><button id="kaartWel">✔ Wist ik</button>`
+        : `<button id="kaartOm">Draai om</button>`}</div>`;
+    }
+    html += `<p style="display:flex;justify-content:space-between"><button class="secundair klein" id="kaartStop">← Terug naar start</button><button class="secundair klein" id="kaartWis">Wis voortgang</button></p>`;
+    $("#toets").innerHTML = html;
+    const klik = (s, f) => { const e = $(s); if (e) e.onclick = f; };
+    const draai = () => { if (!k.om) { k.om = true; kaartToon(); } };
+    klik("#kaart", draai); klik("#kaartOm", draai);
+    klik("#kaartWel", () => { k.bakjes[b.term] = Math.min(5, bakje(k.bakjes, b.term) + 1); volgende(false); });
+    klik("#kaartNiet", () => { k.bakjes[b.term] = 0; volgende(true); });
+    klik("#kaartStop", () => $("#opnieuw").click());
+    klik("#kaartRonde", () => kaartenStart(gekozenIds()));
+    klik("#kaartWis", () => { if (confirm("Alle voortgang van de flashcards wissen?")) { try { localStorage.removeItem(opslag()); } catch (e) {} kaartenStart(gekozenIds()); } });
+    const a = $("#andersom"); if (a) a.onchange = () => { k.andersom = a.checked; k.om = false; kaartToon(); };
+    function volgende(terug) {
+      bewaarBakjes(k.bakjes);
+      const kaartje = k.stapel.shift(); k.gedaan++;
+      if (terug) k.stapel.splice(Math.min(3, k.stapel.length), 0, kaartje);
+      k.om = false; kaartToon();
+    }
+  }
+  const gekozenIds = () => [...document.querySelectorAll('input[name="sectie"]:checked')].map(i => i.value);
+
   function start(definitie) {
     def = definitie;
     document.title = def.titel;
@@ -241,6 +394,11 @@ const Toets = (() => {
       <main>
         ${fouten.length ? `<div class="blok fouten"><strong>Fouten in het vragenbestand:</strong><ul>${fouten.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>` : ""}
         <div class="blok" id="setup">
+          <fieldset><legend>Wat wil je doen?</legend>
+            <label><input type="radio" name="modus" value="toets" checked> <strong>Toets</strong>: alle vragen op één pagina, nakijken aan het eind</label>
+            <label><input type="radio" name="modus" value="oefen"> <strong>Oefenen</strong>: één vraag per keer, direct uitleg, foute vragen komen terug</label>
+            ${def.begrippen ? `<label><input type="radio" name="modus" value="kaarten"> <strong>Flashcards</strong>: begrippen leren</label>` : ""}
+          </fieldset>
           <fieldset><legend>Onderdelen</legend>
             ${def.secties.map(s => `<label><input type="checkbox" name="sectie" value="${s.id}" checked> ${esc(s.titel)} (${s.onderwerpen.length} onderwerpen)</label>`).join("")}
           </fieldset>
@@ -251,11 +409,17 @@ const Toets = (() => {
             <input type="text" id="code" inputmode="numeric" size="12" placeholder="leeg = nieuw" value="${esc(params.get("code") || "")}">
             <div style="font-size:.85rem;color:#555">Met dezelfde code en dezelfde keuzes krijg je precies dezelfde toets.</div>
           </fieldset>
-          <button id="start">Start de toets</button>
+          <button id="start">Start</button>
         </div>
         <div class="blok verborgen" id="info"></div>
         <div class="blok verborgen" id="uitslag"></div>
+        <div id="oefenbalk" class="verborgen"><div id="oefenvoortgang"></div></div>
         <div id="toets"></div>
+        <div class="sticky verborgen" id="oefenknoppen">
+          <button id="controleer">Controleer</button>
+          <button id="volgende" class="verborgen">Volgende →</button>
+          <button class="secundair" id="stop">Stoppen</button>
+        </div>
         <div class="sticky verborgen" id="knoppen">
           <button id="nakijken">Nakijken</button>
           <button class="secundair" id="foutOpnieuw" disabled>Alleen foute vragen opnieuw</button>
@@ -270,6 +434,8 @@ const Toets = (() => {
       const gekozen = params.get("delen").split(",");
       document.querySelectorAll('input[name="sectie"]').forEach(i => i.checked = gekozen.includes(i.value));
     }
+    if (["oefen", "kaarten"].includes(params.get("modus")) && $(`input[name="modus"][value="${params.get("modus")}"]`))
+      $(`input[name="modus"][value="${params.get("modus")}"]`).checked = true;
     if ([...$("#max").options].some(o => o.value === params.get("max"))) $("#max").value = params.get("max");
 
     $("#start").onclick = () => {
@@ -282,6 +448,8 @@ const Toets = (() => {
       const p = new URLSearchParams({ code });
       if (ids.length < alleIds.length) p.set("delen", ids.join(","));
       if (max) p.set("max", max);
+      const modus = $('input[name="modus"]:checked').value;
+      if (modus !== "toets") p.set("modus", modus);
       history.replaceState(null, "", "?" + p);
       $("#setup").classList.add("verborgen");
       $("#info").innerHTML = `Toetscode: <span class="code">${code}</span>
@@ -291,19 +459,32 @@ const Toets = (() => {
         () => { $("#kopieer").textContent = "Link gekopieerd ✔"; },
         () => prompt("Kopieer deze link:", location.href));
       $("#info").classList.remove("verborgen");
-      toon(stelSamen(code, ids, max));
+      if (modus === "kaarten") { $("#info").classList.add("verborgen"); kaartenStart(ids); }
+      else if (modus === "oefen") { $("#oefenknoppen").classList.remove("verborgen"); oefenStart(code, ids, max); }
+      else toon(stelSamen(code, ids, max));
     };
     $("#nakijken").onclick = nakijken;
+    $("#controleer").onclick = oefenControleer;
+    $("#volgende").onclick = () => { oefen.i++; oefenToon(); window.scrollTo(0, 0); };
+    $("#stop").onclick = () => $("#opnieuw").click();
+    // Tijdlijn: tik een stap aan om hem achteraan de tijdlijn te zetten, tik nog eens om hem terug te zetten.
+    $("#toets").addEventListener("click", e => {
+      const b = e.target.closest(".tl-item"); if (!b || b.disabled) return;
+      const tl = b.closest(".tijdlijn");
+      if (b.parentElement.classList.contains("tl-pool")) { const li = document.createElement("li"); li.appendChild(b); $(".tl-rij", tl).appendChild(li); }
+      else { const li = b.parentElement; $(".tl-pool", tl).appendChild(b); li.remove(); }
+    });
     $("#foutOpnieuw").onclick = () => toon(resultaat.filter(r => r.score < 1).map(r => ({ q: r.q, sectie: r.sectie })));
     $("#opnieuw").onclick = () => {
       $("#toets").innerHTML = ""; $("#code").value = "";
       history.replaceState(null, "", location.pathname);
-      ["#uitslag", "#knoppen", "#info"].forEach(s => $(s).classList.add("verborgen"));
+      oefen = null;
+      ["#uitslag", "#knoppen", "#info", "#oefenknoppen", "#oefenbalk"].forEach(s => $(s).classList.add("verborgen"));
       $("#setup").classList.remove("verborgen");
     };
     // Een gedeelde link start direct dezelfde toets.
     if (parseInt(params.get("code"), 10) > 0) $("#start").click();
   }
 
-  return { start, figuur, marker, _stelSamen: stelSamen, _controleer: () => controleer() };
+  return { start, figuur, marker, _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
 })();

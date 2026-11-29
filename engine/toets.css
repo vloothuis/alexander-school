@@ -39,3 +39,22 @@ button:disabled { opacity:.5; cursor:default; }
 .score { font-size:2rem; font-weight:bold; color:var(--kleur); }
 .sticky { position:sticky; bottom:0; background:#f6f7f3; padding:10px 0; border-top:1px solid #ddd; }
 .verborgen { display:none; }
+.hint { font-size:.85rem; color:#555; margin:6px 0; }
+.balk { height:8px; background:#e3e3d8; border-radius:4px; overflow:hidden; margin-top:10px; }
+.balk span { display:block; height:100%; background:var(--kleur); }
+.tel { font-size:.85rem; color:#555; margin-top:4px; }
+.tijdlijn .tl-rij { list-style:none; counter-reset:tl; padding:0 0 0 14px; margin:8px 0; border-left:4px solid var(--kleur); min-height:40px; }
+.tijdlijn .tl-rij li { counter-increment:tl; position:relative; margin:6px 0; }
+.tijdlijn .tl-rij li::before { content:counter(tl); position:absolute; left:-27px; top:8px; width:22px; height:22px; border-radius:50%; background:var(--kleur); color:#fff; font-size:.8rem; text-align:center; line-height:22px; }
+.tl-item { display:block; width:100%; text-align:left; background:#fff; color:#222; border:1px solid #bbb; margin:4px 0; padding:8px 12px; }
+.tl-pool .tl-item { border-style:dashed; }
+.tl-rij .tl-item { border-color:var(--kleur); background:var(--licht); }
+.kaartbalk { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:.9rem; color:#555; margin:10px 0; }
+.kaart { background:#fff; border-radius:14px; box-shadow:0 2px 8px rgba(0,0,0,.12); min-height:220px; padding:28px; display:flex; flex-direction:column; justify-content:center; text-align:center; cursor:pointer; }
+.kaart .voor { font-size:1.5rem; font-weight:bold; color:var(--kleur); }
+.kaart.om { cursor:default; }
+.kaart.om .voor { font-size:1.1rem; }
+.kaart .achter { margin-top:16px; padding-top:16px; border-top:2px dashed #ddd; font-size:1.1rem; }
+.kaartknoppen { text-align:center; margin:14px 0; }
+.kaartknoppen button { min-width:140px; }
+button.klein { padding:4px 10px; font-size:.85rem; }

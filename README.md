@@ -29,6 +29,26 @@ Live: https://vloothuis.github.io/alexander-school/
 - De leerling kan kiezen hoeveel onderwerpen per onderdeel (alle, 3, 5 of 8).
 - Elke toets heeft een **toetscode**. Bij de start zet de engine de code, de gekozen onderdelen en het aantal in de adresbalk, bijvoorbeeld `?code=1234&delen=man,vrouw&max=5`. Wie die link opent, krijgt direct precies dezelfde toets. Zo kan een leerling bij een probleem de exacte toets delen, en kan een docent een vaste versie uitdelen. De knop "Kopieer link naar deze toets" kopieert de link.
 
+## Drie manieren van werken
+
+Op het startscherm kiest de leerling wat er gebeurt. De keuze staat in de link als `modus=oefen` of `modus=kaarten`.
+
+- **Toets:** alle vragen op één pagina, nakijken aan het eind, met cijfer.
+- **Oefenen:** één vraag per scherm. Na "Controleer" ziet de leerling direct de uitleg en gaat dan naar de volgende vraag. Een vraag die niet helemaal goed was, komt aan het eind van de ronde nog een keer terug (maximaal twee keer). In de oefenmodus:
+  - komen alle varianten van een onderwerp aan bod, niet één;
+  - wordt een `label`-vraag een plaat: zet bij elk nummer het juiste begrip;
+  - wordt een `volgorde`-vraag een tijdlijn: tik de stappen aan in de goede volgorde;
+  - volgt na een `volgorde`-vraag met `uitleggen` een open vraag waarin de leerling de tijdlijn in eigen woorden uitlegt.
+- **Flashcards:** een kaart met een begrip; de leerling bedenkt de uitleg en draait de kaart om. Daarna kiest de leerling "Wist ik" of "Nog niet". Kaarten die de leerling nog niet wist, komen in dezelfde ronde terug en staan in de volgende ronde vooraan. Kan ook andersom: eerst de uitleg, dan het begrip. De kaarten staan in `begrippen` in het vragenbestand:
+
+```js
+begrippen: [
+  { term: "erosie", uitleg: "Afschuren en meenemen van gesteente door bewegend water, ijs of wind.", sectie: "verw", bron: "eros" }
+]
+```
+
+`sectie` en `bron` zijn optioneel. Met `sectie` volgt de kaart de gekozen onderdelen.
+
 ## Vraagtypen
 
 Velden die elk type kan hebben: `fig` (naam van een figuur) en `bron` (sleutel uit `bronnen`, of letterlijke tekst).
@@ -38,7 +58,7 @@ Velden die elk type kan hebben: `fig` (naam van een figuur) en `bron` (sleutel u
 | `mc` | `v`, `juist`, `fout`, `uitleg` | Meerkeuze. `aantal` (standaard 4) is het aantal getoonde opties. |
 | `open` | `v`, `groepen`, `model` | Vrij antwoord. Elke groep is een begrip: `{ naam, woorden: [...] }`. Het begrip telt als gevonden als één van de woorden in het antwoord staat. Hoofdletters en accenten tellen niet mee. |
 | `koppel` | `v`, `paren`, `uitleg` | Paren `[links, rechts]`. Optioneel `aantal`. |
-| `volgorde` | `v`, `stappen`, `uitleg` | Stappen in de juiste volgorde. |
+| `volgorde` | `v`, `stappen`, `uitleg` | Stappen in de juiste volgorde. Optioneel `uitleggen: { v, groepen, model }`: een open vervolgvraag in de oefenmodus. |
 | `label` | `fig`, `labels` | Vragen bij een genummerde figuur. `labels` is `{ nummer: naam }`, minstens 4. Begint een naam met `het `, dan gebruikt de vraag dat lidwoord (standaard `de`). Optioneel: `wat` ("orgaan", "deel"), `vraag` (welke nummers gevraagd mogen worden) en `uitleg` per naam. |
 
 ### Wanneer een open variant zinvol is
@@ -66,3 +86,4 @@ Open daarna http://localhost:8000/.
 - **Vragenbestanden** zijn code. Alleen mensen met schrijfrecht op de repo kunnen ze aanpassen.
 - **Spieken:** de juiste antwoorden staan in `vragen.js` en zijn dus te lezen. Dat is acceptabel voor een oefentoets, maar maakt de engine ongeschikt voor een echte, beoordeelde toets.
 - **Privacy:** er worden geen gegevens van leerlingen verzameld. Er zijn geen cookies en geen externe scripts.
+- **Opslag in de browser:** de flashcards bewaren per begrip alleen een bakjenummer (0 tot 5) in `localStorage` van de leerling, per toets. Er gaat niets naar een server. Kapotte of aangepaste opslag wordt genegeerd en levert geen fout op. De knop "Wis voortgang" maakt de opslag leeg. Op een gedeelde computer kan een volgende gebruiker de voortgang zien; die bevat geen naam of antwoorden.
