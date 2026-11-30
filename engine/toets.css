@@ -58,3 +58,8 @@ button:disabled { opacity:.5; cursor:default; }
 .kaartknoppen { text-align:center; margin:14px 0; }
 .kaartknoppen button { min-width:140px; }
 button.klein { padding:4px 10px; font-size:.85rem; }
+header #volscherm { float:right; margin:0 0 0 10px; background:transparent; color:#fff; border-color:#fff; }
+body.volscherm { overflow-y:auto; }
+body.volscherm header { padding:6px 16px; }
+body.volscherm header h1 { font-size:1rem; }
+body.volscherm header p, body.volscherm #info { display:none; }

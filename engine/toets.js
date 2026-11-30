@@ -386,7 +386,8 @@ const Toets = (() => {
     const params = new URLSearchParams(location.search);
     const totaalOnderwerpen = def.secties.reduce((n, s) => n + s.onderwerpen.length, 0);
     document.body.innerHTML = `
-      <header><h1>${esc(def.titel)}</h1>${def.ondertitel ? `<p>${esc(def.ondertitel)}</p>` : ""}</header>
+      <header><button class="secundair klein verborgen" id="volscherm" title="Volledig scherm aan of uit">⛶ Volledig scherm</button>
+        <h1>${esc(def.titel)}</h1>${def.ondertitel ? `<p>${esc(def.ondertitel)}</p>` : ""}</header>
       <main>
         ${fouten.length ? `<div class="blok fouten"><strong>Fouten in het vragenbestand:</strong><ul>${fouten.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>` : ""}
         <div class="blok" id="setup">
@@ -459,6 +460,20 @@ const Toets = (() => {
       else if (modus === "oefen") { $("#oefenknoppen").classList.remove("verborgen"); oefenStart(code, ids, max); }
       else toon(stelSamen(code, ids, max));
     };
+    // Volledig scherm: minder afleiding. Niet elke browser kan dit (bijv. Safari op iPhone); dan blijft de knop weg.
+    const vs = document.documentElement, vsAan = () => document.fullscreenElement || document.webkitFullscreenElement;
+    if (vs.requestFullscreen || vs.webkitRequestFullscreen) {
+      $("#volscherm").classList.remove("verborgen");
+      $("#volscherm").onclick = () => vsAan()
+        ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+        : Promise.resolve((vs.requestFullscreen || vs.webkitRequestFullscreen).call(vs)).catch(() => alert("Volledig scherm werkt niet in deze browser."));
+      const wissel = () => {
+        document.body.classList.toggle("volscherm", !!vsAan());
+        $("#volscherm").textContent = vsAan() ? "✕ Sluit volledig scherm" : "⛶ Volledig scherm";
+      };
+      document.addEventListener("fullscreenchange", wissel);
+      document.addEventListener("webkitfullscreenchange", wissel);
+    }
     $("#nakijken").onclick = nakijken;
     $("#controleer").onclick = oefenControleer;
     $("#volgende").onclick = () => { oefen.i++; oefenToon(); window.scrollTo(0, 0); };
