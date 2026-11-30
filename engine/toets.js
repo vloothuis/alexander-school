@@ -53,7 +53,6 @@ const Toets = (() => {
           if (q.fig && !figuren[q.fig]) fouten.push(`${waar}: figuur "${q.fig}" bestaat niet`);
           if (q.type === "mc" && q.fout && q.fout.length < 1) fouten.push(`${waar}: minstens één fout antwoord nodig`);
           if (q.type === "label" && Object.keys(q.labels || {}).length < 4) fouten.push(`${waar}: minstens 4 labels nodig`);
-          if (q.uitleggen && (!q.uitleggen.v || !q.uitleggen.groepen || !q.uitleggen.model)) fouten.push(`${waar}: "uitleggen" heeft v, groepen en model nodig`);
           if (q.bron && def.bronnen && !def.bronnen[q.bron] && /^[a-z0-9_-]+$/i.test(q.bron)) fouten.push(`${waar}: bron "${q.bron}" staat niet in bronnen`);
         });
       });
@@ -270,13 +269,10 @@ const Toets = (() => {
       if (max) ow = ow.slice(0, max);
       const deel = [];
       ow.forEach(o => (o.varianten || [o]).forEach(q => {
-        if (q.type === "label") { deel.push([plaat(q)]); return; }
-        const groep = [{ ...maak(q), tijdlijn: q.type === "volgorde" }];
-        if (q.type === "volgorde" && q.uitleggen) groep.push({ type: "open", bron: q.bron, ...q.uitleggen });
-        deel.push(groep);
+        if (q.type === "open") return; // open vragen alleen in de toets
+        deel.push(q.type === "label" ? plaat(q) : { ...maak(q), tijdlijn: q.type === "volgorde" });
       }));
-      // Groepen schudden, maar een tijdlijn en zijn uitlegvraag blijven bij elkaar.
-      schud(deel).forEach(g => g.forEach(q => lijst.push({ q, sectie: s.id, keer: 0 })));
+      schud(deel).forEach(q => lijst.push({ q, sectie: s.id, keer: 0 }));
     }
     return lijst;
   }

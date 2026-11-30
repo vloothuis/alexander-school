@@ -88,11 +88,7 @@ Toets.start({
       ] },
       { type: "volgorde", v: "Zet de stappen van de landschapskringloop in de goede volgorde, beginnend bij een gebergte.", bron: "kring",
         stappen: ["Gesteente in het gebergte verweert", "Losse stukken worden door water, ijs of wind meegenomen (erosie en transport)", "Het materiaal wordt elders afgezet (sedimentatie)", "Lagen sediment worden samengeperst tot gesteente", "Endogene krachten duwen het gesteente omhoog tot een nieuw gebergte"],
-        uitleg: "Verwering, erosie en transport, sedimentatie, gesteentevorming en opheffing. Daarna begint de kringloop opnieuw. Nederland ligt in het deel waar sedimentatie plaatsvindt.",
-        uitleggen: { v: "Leg de landschapskringloop uit in je eigen woorden. Gebruik de vaktermen.",
-          groepen: [{ naam: "verwering", woorden: ["verwe"] }, { naam: "erosie / transport", woorden: ["erosie", "transport", "meegenomen", "vervoer"] },
-                    { naam: "sedimentatie", woorden: ["sedimentatie", "afgezet", "afzetting"] }, { naam: "endogene krachten / opheffing", woorden: ["endogeen", "endogene", "omhoog", "opheffing", "gebergte"] }],
-          model: "Gesteente in een gebergte verweert. Water, ijs of wind nemen het losse materiaal mee (erosie en transport). Elders wordt het afgezet (sedimentatie). De lagen worden samengeperst tot gesteente. Endogene krachten duwen dat omhoog tot een nieuw gebergte, en dan begint het opnieuw." } },
+        uitleg: "Verwering, erosie en transport, sedimentatie, gesteentevorming en opheffing. Daarna begint de kringloop opnieuw. Nederland ligt in het deel waar sedimentatie plaatsvindt." },
       { varianten: [
         { type: "mc", v: "Welke twee vormen van erosie kun je rechtstreeks koppelen aan de waterkringloop?", juist: "Glaciale en fluviatiele erosie",
           fout: ["Eolische en mariene erosie", "Eolische en glaciale erosie", "Alleen mariene erosie"], bron: "kring",
@@ -199,11 +195,7 @@ Toets.start({
     { id: "pleis", titel: "Pleistoceen", onderwerpen: [
       { type: "volgorde", v: "Zet deze gebeurtenissen op de tijdlijn (oudste eerst).", bron: "pleis",
         stappen: ["Preglaciaal: Oer-Rijn, Oer-Maas, Oer-Elbe en Oer-Weser zetten grind, zand en klei af", "Saale-ijstijd: landijs tot de HUN-lijn, stuwwallen ontstaan", "Weichsel-ijstijd: poolklimaat, de wind zet dekzand en löss af", "Holoceen: het klimaat warmt op en de zeespiegel stijgt"],
-        uitleg: "Preglaciaal (voor de Saale), Glaciaal (Saale-ijstijd), Postglaciaal met de Weichsel-ijstijd, en daarna vanaf 10.000 jaar geleden het Holoceen.",
-        uitleggen: { v: "Vertel in je eigen woorden wat er in het Pleistoceen met Nederland gebeurde.",
-          groepen: [{ naam: "rivieren zetten sediment af", woorden: ["rivier", "oer-rijn", "oer-maas"] }, { naam: "Saale: landijs", woorden: ["saale"] },
-                    { naam: "stuwwallen", woorden: ["stuwwal"] }, { naam: "Weichsel: geen ijs, wel koud", woorden: ["weichsel"] }, { naam: "wind: dekzand en löss", woorden: ["dekzand", "loss", "löss"] }],
-          model: "Eerst brachten de Oer-Rijn, Oer-Maas en andere rivieren grind, zand en klei. In de Saale-ijstijd lag het landijs tot de HUN-lijn en duwde het stuwwallen op, zoals de Veluwe. In de Weichsel-ijstijd kwam het ijs niet tot hier, maar was het wel heel koud. De wind blies dekzand en löss uit de droge Noordzee over het land." } },
+        uitleg: "Preglaciaal (voor de Saale), Glaciaal (Saale-ijstijd), Postglaciaal met de Weichsel-ijstijd, en daarna vanaf 10.000 jaar geleden het Holoceen." },
       { type: "koppel", v: "Koppel de periode aan de beschrijving.", bron: "pleis",
         paren: [["Pleistoceen", "tijd van de ijstijden (2,5 miljoen tot 10.000 jaar geleden)"], ["Holoceen", "warme periode na de laatste ijstijd, tot nu"], ["Kwartair", "de laatste 2,5 miljoen jaar"], ["interglaciaal", "warmere periode tussen twee ijstijden"]],
         uitleg: "Het Kwartair bestaat uit het Pleistoceen (ijstijden en tussenijstijden) en het Holoceen (vanaf 10.000 jaar geleden)." },
@@ -241,11 +233,7 @@ Toets.start({
     { id: "holo", titel: "Holoceen", onderwerpen: [
       { type: "volgorde", v: "Zet de lagen in West-Nederland op volgorde van ontstaan (oudste eerst).", bron: "holo",
         stappen: ["basisveen", "strandwallen en oude duinen", "oude zeeklei", "oppervlakteveen", "jonge zeeklei", "jonge duinen"],
-        uitleg: "Basisveen, strandwallen en oude duinen (rond 5000 jaar geleden), oude zeeklei achter de strandwallen, oppervlakteveen op de oude zeeklei, jonge zeeklei bij stormvloeden, en na de Romeinse tijd de jonge duinen.",
-        uitleggen: { v: "Leg in je eigen woorden uit hoe West-Nederland in het Holoceen is opgebouwd. Begin bij het basisveen.",
-          groepen: [{ naam: "zeespiegel stijgt", woorden: ["zeespiegel"] }, { naam: "basisveen", woorden: ["basisveen"] }, { naam: "strandwallen / oude duinen", woorden: ["strandwal", "oude duin"] },
-                    { naam: "oude zeeklei", woorden: ["oude zeeklei"] }, { naam: "oppervlakteveen", woorden: ["oppervlakteveen"] }, { naam: "jonge zeeklei", woorden: ["jonge zeeklei"] }, { naam: "jonge duinen", woorden: ["jonge duin"] }],
-          model: "Na de ijstijd stijgt de zeespiegel en daarmee het grondwater. In moerassen ontstaat basisveen. Rond 5000 jaar geleden stijgt de zeespiegel langzamer; er ontstaan strandwallen met oude duinen. Daarachter zet de zee oude zeeklei af. Daarop groeit oppervlakteveen. Bij stormvloeden komt er jonge zeeklei overheen. Na de Romeinse tijd ontstaan de jonge duinen." } },
+        uitleg: "Basisveen, strandwallen en oude duinen (rond 5000 jaar geleden), oude zeeklei achter de strandwallen, oppervlakteveen op de oude zeeklei, jonge zeeklei bij stormvloeden, en na de Romeinse tijd de jonge duinen." },
       { varianten: [
         { type: "mc", v: "Hoe ontstond het basisveen?", juist: "De zeespiegel en het grondwater stegen, er ontstonden moerassen waarin dode planten niet vergingen",
           fout: ["De zee zette klei af achter de strandwallen", "De wind blies zand uit de Noordzee", "Het landijs liet plantenresten achter"], bron: "holo",
