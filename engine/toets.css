@@ -63,3 +63,6 @@ body.volscherm { overflow-y:auto; }
 body.volscherm header { padding:6px 16px; }
 body.volscherm header h1 { font-size:1rem; }
 body.volscherm header p, body.volscherm #info { display:none; }
+.vakjes label { display:inline-block; margin:4px 14px 4px 0; font-size:1.05rem; }
+.vakjes input { font:inherit; width:6.5em; padding:5px 8px; border:1px solid #bbb; border-radius:7px; }
+.uitwerking { margin-top:6px; font-family:ui-monospace, monospace; font-size:.9rem; background:#f7f7f2; padding:6px 8px; border-radius:6px; }

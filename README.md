@@ -11,13 +11,14 @@ Live: https://vloothuis.github.io/alexander-school/
 | `sjabloon/` | Voorbeeldtoets met elk vraagtype. Kopieer deze map voor een nieuwe toets. |
 | `periode-2/bio/` | Biologie H11: voortplanting en erfelijkheid. |
 | `periode-2/aardrijkskunde/` | Aardrijkskunde: exogene processen en het landschap van Nederland. |
+| `periode-2/wiskunde/` | Wiskunde H3 en H5: verbanden en de stelling van Pythagoras. Bijna alles zijn sommen. |
 
 ## Een nieuwe toets maken
 
 1. Kopieer `sjabloon/` naar bijvoorbeeld `periode-3/aardrijkskunde/`.
 2. Pas in `index.html` het pad naar de engine aan. Vanuit `periode-3/aardrijkskunde/` is dat `../../engine/`.
 3. Schrijf de vragen in `vragen.js`.
-4. Zet een link in de `index.html` in de hoofdmap.
+4. Zet een link in de `index.html` in de hoofdmap en in die van de periode (bijvoorbeeld `periode-3/index.html`; maak die als hij nog niet bestaat).
 5. Open de toets in de browser. Fouten in het vragenbestand staan in een rood blok bovenaan de pagina.
 
 ## Hoe de willekeur werkt
@@ -59,7 +60,23 @@ Velden die elk type kan hebben: `fig` (naam van een figuur) en `bron` (sleutel u
 | `open` | `v`, `groepen`, `model` | Vrij antwoord. Elke groep is een begrip: `{ naam, woorden: [...] }`. Het begrip telt als gevonden als één van de woorden in het antwoord staat. Hoofdletters en accenten tellen niet mee. |
 | `koppel` | `v`, `paren`, `uitleg` | Paren `[links, rechts]`. Optioneel `aantal`. |
 | `volgorde` | `v`, `stappen`, `uitleg` | Stappen in de juiste volgorde. |
+| `som` | `maak` | Een som met getallen die elke keer anders zijn. Zie hieronder. |
 | `label` | `fig`, `labels` | Vragen bij een genummerde figuur. `labels` is `{ nummer: naam }`, minstens 4. Begint een naam met `het `, dan gebruikt de vraag dat lidwoord (standaard `de`). Optioneel: `wat` ("orgaan", "deel"), `vraag` (welke nummers gevraagd mogen worden) en `uitleg` per naam. |
+
+### Sommen
+
+Een `som` is een functie `maak(h)` die een vraag teruggeeft. De engine geeft `h` mee:
+
+- `h.getal(a, b)`: een geheel getal van a tot en met b;
+- `h.kies(lijst)` en `h.schud(lijst)`;
+- `h.oefen`: `true` in de oefenmodus.
+
+Gebruik alleen deze functies voor willekeur, dan geeft dezelfde toetscode dezelfde getallen. De functie geeft een van twee dingen terug:
+
+- een invulsom: `{ v, vakjes: [{ voor, na, juist, marge, toon }], uitwerking: [regels], svg, hint }`. De leerling typt in elk vakje een getal; een komma, min of breuk zoals `5/2` of `12½` mag. `marge` is de toegestane afwijking (standaard 0), `toon` hoe het juiste antwoord wordt geschreven;
+- een meerkeuzevraag: `{ type: "mc", v, juist, fout, uitleg, uitwerking }`. Dubbele foute antwoorden haalt de engine weg.
+
+In `v`, de vakjes en de uitwerking wordt `x_top` geschreven als x met `top` eronder. `svg` is een figuur die de som zelf tekent. Bij het laden probeert de engine elke som 40 keer; fouten staan in het rode blok. De wiskundetoets geeft in de toets invulsommen en in de oefenmodus de helft als meerkeuze. `periode-2/wiskunde/hulp.js` bevat hulpfuncties om getallen en formules te schrijven en figuren te tekenen.
 
 ### Wanneer een open variant zinvol is
 
@@ -83,6 +100,7 @@ Open daarna http://localhost:8000/.
 
 - **Wat er is:** statische bestanden op GitHub Pages. Er is geen server-code, geen login, en er worden geen antwoorden opgeslagen of verstuurd.
 - **Invoer:** antwoorden van leerlingen en de parameter `?code=`. De engine toont alle tekst via escaping, zodat invoer geen HTML of scripts kan toevoegen.
+- **Antwoorden bij sommen** worden alleen met vaste patronen als getal gelezen, nooit uitgevoerd als code.
 - **Vragenbestanden** zijn code. Alleen mensen met schrijfrecht op de repo kunnen ze aanpassen.
 - **Spieken:** de juiste antwoorden staan in `vragen.js` en zijn dus te lezen. Dat is acceptabel voor een oefentoets, maar maakt de engine ongeschikt voor een echte, beoordeelde toets.
 - **Privacy:** er worden geen gegevens van leerlingen verzameld. Er zijn geen cookies en geen externe scripts.
