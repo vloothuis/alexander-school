@@ -9,6 +9,24 @@ const { g, coef, poly, plus, haakje, tussen, punt, isKwadraat, wortel, assen, be
 const mc = (h) => h.oefen && h.getal(0, 1) === 1; // in de oefenmodus de helft meerkeuze
 const NAMEN = ["ABC", "KLM", "PQR", "DEF", "XYZ", "STU"];
 const TRIPELS = [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [6, 8, 10], [9, 12, 15], [12, 16, 20], [20, 21, 29]];
+// Vaste figuren voor de flashcards.
+const DRIEHOEK = { A: [0, 0], B: [4, 0], C: [0, 3] }, ZIJDEN = [["A", "B"], ["B", "C"], ["C", "A"]];
+const driehoekKaart = (nadruk, maten) => figuur({ punten: DRIEHOEK, lijnen: ZIJDEN, vlak: ["A", "B", "C"], haak: [["A", "B", "C"]], nadruk, maten, namen: false });
+const KAART = {
+  rhz: driehoekKaart([["A", "B"], ["A", "C"]], [["A", "B", "rechthoekszijde"], ["A", "C", "rechthoekszijde"]]),
+  schuin: driehoekKaart([["B", "C"]], [["B", "C", "schuine zijde"]]),
+  pyth: driehoekKaart([], [["A", "B", "a"], ["A", "C", "b"], ["B", "C", "c"]]),
+  lijn: assen({ x: [-3, 4], y: [-1, 4], fns: [{ f: x => 0.5 * x + 1 }], punten: [[0, 1, "(0, b)"], [2, 2, ""]] }),
+  rc: assen({ x: [-3, 4], y: [-1, 4], fns: [{ f: x => 0.5 * x + 1 }], punten: [[0, 1, ""], [2, 2, "+2 → +1"]] }),
+  evenredig: assen({ x: [-2, 4], y: [-2, 5], fns: [{ f: x => 1.5 * x }], punten: [[0, 0, "O"]] }),
+  dal: assen({ x: [-2, 4], y: [-5, 5], fns: [{ f: x => x * x - 2 * x - 3 }], punten: [[1, -4, "top"]] }),
+  berg: assen({ x: [-2, 4], y: [-2, 5], fns: [{ f: x => -((x - 1) ** 2) + 4 }], punten: [[1, 4, "top"]] }),
+  as: assen({ x: [-2, 4], y: [-5, 5], fns: [{ f: x => x * x - 2 * x - 3 }], vert: [1], punten: [[1, -4, "x = 1"]] }),
+  topvorm: assen({ x: [-1, 5], y: [-1, 6], fns: [{ f: x => (x - 2) ** 2 + 1 }], punten: [[2, 1, "(p, q)"]] }),
+  nulvorm: assen({ x: [-3, 5], y: [-4, 5], fns: [{ f: x => -0.5 * (x + 2) * (x - 3) }], punten: [[-2, 0, "(m, 0)"], [3, 0, "(n, 0)"]] }),
+  hulplijn: figuur({ punten: { A: [0, 0], B: [4, 0], C: [2, 4], D: [2, 0] }, lijnen: [["A", "B"], ["B", "C"], ["C", "A"]], vlak: ["A", "B", "C"],
+    nadruk: [["C", "D"]], haak: [["D", "B", "C"]], maten: [["C", "D", "hulplijn"]] })
+};
 const afgerond = (x, d) => ({ juist: rond(x, d), marge: 0.5 * 10 ** -d + 1e-9, toon: g(rond(x, d)) });
 
 Toets.start({
@@ -23,24 +41,24 @@ Toets.start({
     toep: "Boek H5 §5.2 Toepassingen in het platte vlak"
   },
   begrippen: [
-    { term: "lineair verband", uitleg: "Verband met een rechte lijn als grafiek. In een tabel is de toe- of afname steeds gelijk. Formule: y = ax + b.", sectie: "lin", bron: "lin" },
-    { term: "richtingscoëfficiënt", uitleg: "Het getal a in y = ax + b. Bij a > 0 loopt de lijn omhoog, bij a < 0 omlaag. Zoveel wordt y groter als x 1 groter wordt.", sectie: "lin", bron: "lin" },
-    { term: "startgetal", uitleg: "Het getal b in y = ax + b: de y-coördinaat van het snijpunt met de y-as.", sectie: "lin", bron: "lin" },
-    { term: "recht evenredig verband", uitleg: "Wordt x k keer zo groot, dan wordt y ook k keer zo groot. Formule y = cx; de grafiek is een lijn door de oorsprong.", sectie: "lin", bron: "lin" },
+    { term: "lineair verband", svg: KAART.lijn, uitleg: "Verband met een rechte lijn als grafiek. In een tabel is de toe- of afname steeds gelijk. Formule: y = ax + b.", sectie: "lin", bron: "lin" },
+    { term: "richtingscoëfficiënt", svg: KAART.rc, uitleg: "Het getal a in y = ax + b. Bij a > 0 loopt de lijn omhoog, bij a < 0 omlaag. Zoveel wordt y groter als x 1 groter wordt.", sectie: "lin", bron: "lin" },
+    { term: "startgetal", svg: KAART.lijn, uitleg: "Het getal b in y = ax + b: de y-coördinaat van het snijpunt met de y-as.", sectie: "lin", bron: "lin" },
+    { term: "recht evenredig verband", svg: KAART.evenredig, uitleg: "Wordt x k keer zo groot, dan wordt y ook k keer zo groot. Formule y = cx; de grafiek is een lijn door de oorsprong.", sectie: "lin", bron: "lin" },
     { term: "evenredigheidsconstante", uitleg: "Het getal c in y = cx. Het is de verhouding y : x, en gelijk aan de richtingscoëfficiënt.", sectie: "lin", bron: "lin" },
     { term: "verhoudingstabel", uitleg: "Tabel waarin de verhouding tussen de getallen in een kolom steeds gelijk is. Je mag een kolom vermenigvuldigen of delen, en kolommen optellen of aftrekken.", sectie: "lin", bron: "lin" },
     { term: "kwadratische formule", uitleg: "Formule van de vorm y = ax² + bx + c, met a ongelijk aan 0.", sectie: "kwad", bron: "kwad" },
-    { term: "parabool", uitleg: "De grafiek van een kwadratisch verband.", sectie: "kwad", bron: "kwad" },
-    { term: "dalparabool", uitleg: "Parabool met a > 0. De top is het laagste punt.", sectie: "kwad", bron: "kwad" },
-    { term: "bergparabool", uitleg: "Parabool met a < 0. De top is het hoogste punt.", sectie: "kwad", bron: "kwad" },
-    { term: "top van een parabool", uitleg: "Het punt waar de parabool de kleinste of grootste waarde bereikt. x_top = −b / 2a; y_top vind je door x_top in te vullen.", sectie: "kwad", bron: "kwad" },
-    { term: "symmetrieas", uitleg: "Verticale lijn door de top van de parabool. Vergelijking: x = x_top.", sectie: "kwad", bron: "kwad" },
-    { term: "y = a(x − p)² + q", uitleg: "Kwadratische vorm waaruit je de top direct afleest: de top is (p, q).", sectie: "vorm", bron: "vorm" },
-    { term: "y = a(x − m)(x − n)", uitleg: "Kwadratische vorm waaruit je de snijpunten met de x-as direct afleest: (m, 0) en (n, 0). De top ligt midden tussen m en n.", sectie: "vorm", bron: "vorm" },
-    { term: "rechthoekszijden", uitleg: "De twee zijden die grenzen aan de rechte hoek van een rechthoekige driehoek.", sectie: "pyth", bron: "pyth" },
-    { term: "schuine zijde (hypotenusa)", uitleg: "De zijde tegenover de rechte hoek. Altijd de langste zijde.", sectie: "pyth", bron: "pyth" },
-    { term: "stelling van Pythagoras", uitleg: "In een rechthoekige driehoek geldt a² + b² = c², met a en b de rechthoekszijden en c de schuine zijde.", sectie: "pyth", bron: "pyth" },
-    { term: "hulplijn", uitleg: "Extra lijn die je tekent om een rechthoekige driehoek zichtbaar te maken, bijvoorbeeld de hoogte in een gelijkbenige driehoek.", sectie: "toep", bron: "toep" }
+    { term: "parabool", svg: KAART.dal, uitleg: "De grafiek van een kwadratisch verband.", sectie: "kwad", bron: "kwad" },
+    { term: "dalparabool", svg: KAART.dal, uitleg: "Parabool met a > 0. De top is het laagste punt.", sectie: "kwad", bron: "kwad" },
+    { term: "bergparabool", svg: KAART.berg, uitleg: "Parabool met a < 0. De top is het hoogste punt.", sectie: "kwad", bron: "kwad" },
+    { term: "top van een parabool", svg: KAART.dal, uitleg: "Het punt waar de parabool de kleinste of grootste waarde bereikt. x_top = −b / 2a; y_top vind je door x_top in te vullen.", sectie: "kwad", bron: "kwad" },
+    { term: "symmetrieas", svg: KAART.as, uitleg: "Verticale lijn door de top van de parabool. Vergelijking: x = x_top.", sectie: "kwad", bron: "kwad" },
+    { term: "y = a(x − p)² + q", svg: KAART.topvorm, uitleg: "Kwadratische vorm waaruit je de top direct afleest: de top is (p, q).", sectie: "vorm", bron: "vorm" },
+    { term: "y = a(x − m)(x − n)", svg: KAART.nulvorm, uitleg: "Kwadratische vorm waaruit je de snijpunten met de x-as direct afleest: (m, 0) en (n, 0). De top ligt midden tussen m en n.", sectie: "vorm", bron: "vorm" },
+    { term: "rechthoekszijden", svg: KAART.rhz, uitleg: "De twee zijden die grenzen aan de rechte hoek van een rechthoekige driehoek.", sectie: "pyth", bron: "pyth" },
+    { term: "schuine zijde (hypotenusa)", svg: KAART.schuin, uitleg: "De zijde tegenover de rechte hoek. Altijd de langste zijde.", sectie: "pyth", bron: "pyth" },
+    { term: "stelling van Pythagoras", svg: KAART.pyth, uitleg: "In een rechthoekige driehoek geldt a² + b² = c², met a en b de rechthoekszijden en c de schuine zijde.", sectie: "pyth", bron: "pyth" },
+    { term: "hulplijn", svg: KAART.hulplijn, uitleg: "Extra lijn die je tekent om een rechthoekige driehoek zichtbaar te maken, bijvoorbeeld de hoogte in een gelijkbenige driehoek.", sectie: "toep", bron: "toep" }
   ],
   secties: [
     /* ======================= 3.1 Lineaire verbanden ======================= */

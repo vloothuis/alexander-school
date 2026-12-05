@@ -29,7 +29,7 @@ const W = (() => {
 
   /* ---------- assenstelsel met grafieken ---------- */
   // fns: [{ f, kleur, naam }], punten: [[x, y, tekst]]
-  function assen({ x: [x0, x1], y: [y0, y1], fns = [], punten = [] }) {
+  function assen({ x: [x0, x1], y: [y0, y1], fns = [], punten = [], vert = [] }) {
     const s = Math.min(320 / (x1 - x0), 300 / (y1 - y0)), pad = 22;
     const B = (x1 - x0) * s + 2 * pad, H = (y1 - y0) * s + 2 * pad;
     const X = x => pad + (x - x0) * s, Y = y => pad + (y1 - y) * s;
@@ -50,7 +50,7 @@ const W = (() => {
       for (let i = 0; i <= 240; i++) { const x = x0 + (x1 - x0) * i / 240, y = f(x); d.push(`${rond(X(x), 1)},${rond(Y(Math.max(y0 - 50, Math.min(y1 + 50, y))), 1)}`); }
       o += `<polyline stroke="${kleur}" points="${d.join(" ")}"/>`;
     }
-    o += `</g>`;
+    o += `</g>` + vert.map(x => `<line x1="${X(x)}" y1="${pad}" x2="${X(x)}" y2="${H - pad}" stroke="#2f6fb0" stroke-width="2" stroke-dasharray="5 4"/>`).join("");
     for (const [x, y, t] of punten) o += `<circle cx="${X(x)}" cy="${Y(y)}" r="3.5" fill="#222"/>` +
       (t ? `<text x="${X(x) + 6}" y="${Y(y) - 6}" font-family="sans-serif" font-size="12">${t}</text>` : "");
     return o + `</svg>`;
@@ -65,11 +65,12 @@ const W = (() => {
   /* ---------- figuur met punten en lijnen (driehoeken, huis) ---------- */
   // punten: { A: [x, y] }, lijnen: [["A","B"]], vlak: ["A","B","C"], maten: [["A","B","5"]],
   // haak: [["A","B","C"]] = rechte hoek bij A tussen AB en AC, stippel: [["E","F"]]
-  function figuur({ punten, lijnen = [], vlak = null, maten = [], haak = [], stippel = [], namen = true }) {
+  function figuur({ punten, lijnen = [], vlak = null, maten = [], haak = [], stippel = [], nadruk = [], namen = true }) {
     const ps = Object.values(punten);
     const minX = Math.min(...ps.map(p => p[0])), maxX = Math.max(...ps.map(p => p[0]));
     const minY = Math.min(...ps.map(p => p[1])), maxY = Math.max(...ps.map(p => p[1]));
-    const s = Math.min(280 / (maxX - minX || 1), 200 / (maxY - minY || 1)), pad = 34;
+    const pad = 34 + Math.max(0, ...maten.map(m => String(m[2]).length - 3)) * 6.5;
+    const s = Math.min(280 / (maxX - minX || 1), 200 / (maxY - minY || 1));
     const B = (maxX - minX) * s + 2 * pad, H = (maxY - minY) * s + 2 * pad;
     const P = n => [pad + (punten[n][0] - minX) * s, pad + (maxY - punten[n][1]) * s];
     const mx = ps.reduce((t, p) => t + pad + (p[0] - minX) * s, 0) / ps.length, my = ps.reduce((t, p) => t + pad + (maxY - p[1]) * s, 0) / ps.length;
@@ -77,6 +78,7 @@ const W = (() => {
     let o = `<svg viewBox="0 0 ${rond(B, 1)} ${rond(H, 1)}" width="${Math.round(B * 1.2)}" role="img" aria-label="Figuur">`;
     if (vlak) o += `<polygon points="${vlak.map(n => P(n).map(v => rond(v, 1)).join(",")).join(" ")}" fill="#fbe9e1"/>`;
     o += `<g stroke="#b03a2e" stroke-width="2.2" stroke-linejoin="round">` + lijnen.map(([a, b]) => `<line x1="${rond(P(a)[0], 1)}" y1="${rond(P(a)[1], 1)}" x2="${rond(P(b)[0], 1)}" y2="${rond(P(b)[1], 1)}"/>`).join("") + `</g>`;
+    o += `<g stroke="#2f6fb0" stroke-width="5" stroke-linecap="round">` + nadruk.map(([a, b]) => `<line x1="${rond(P(a)[0], 1)}" y1="${rond(P(a)[1], 1)}" x2="${rond(P(b)[0], 1)}" y2="${rond(P(b)[1], 1)}"/>`).join("") + `</g>`;
     o += `<g stroke="#555" stroke-width="1.5" stroke-dasharray="3 3">` + stippel.map(([a, b]) => `<line x1="${rond(P(a)[0], 1)}" y1="${rond(P(a)[1], 1)}" x2="${rond(P(b)[0], 1)}" y2="${rond(P(b)[1], 1)}"/>`).join("") + `</g>`;
     for (const [v, a, b] of haak) {
       const V = P(v), eenh = n => { const Q = P(n), l = Math.hypot(Q[0] - V[0], Q[1] - V[1]); return [(Q[0] - V[0]) / l * 11, (Q[1] - V[1]) / l * 11]; };
@@ -89,7 +91,8 @@ const W = (() => {
       const A = P(a), C = P(b), m = [(A[0] + C[0]) / 2, (A[1] + C[1]) / 2];
       let nx = -(C[1] - A[1]), ny = C[0] - A[0]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
       if ((m[0] + nx - mx) ** 2 + (m[1] + ny - my) ** 2 < (m[0] - nx - mx) ** 2 + (m[1] - ny - my) ** 2) { nx = -nx; ny = -ny; }
-      o += `<text x="${rond(m[0] + nx * 13, 1)}" y="${rond(m[1] + ny * 13 + 5, 1)}" text-anchor="middle" fill="#b03a2e">${t}</text>`;
+      const af = 13 + Math.abs(nx) * String(t).length * 3.4; // lange tekst naast een schuine of verticale lijn verder weg
+      o += `<text x="${rond(m[0] + nx * af, 1)}" y="${rond(m[1] + ny * af + 5, 1)}" text-anchor="middle" fill="#b03a2e">${t}</text>`;
     }
     return o + `</g></svg>`;
   }
