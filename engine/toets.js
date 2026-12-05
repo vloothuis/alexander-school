@@ -11,7 +11,7 @@
  */
 const Toets = (() => {
   const figuren = {};
-  let def = null, rng = Math.random, actief = [], resultaat = null;
+  let def = null, rng = Math.random, actief = [], resultaat = null, oefenModus = false;
 
   /* ---------- hulpfuncties ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -37,8 +37,23 @@ const Toets = (() => {
   /* ---------- controle van het vragenbestand ---------- */
   const VERPLICHT = {
     mc: ["v", "juist", "fout", "uitleg"], open: ["v", "groepen", "model"], koppel: ["v", "paren", "uitleg"],
-    volgorde: ["v", "stappen", "uitleg"], label: ["fig", "labels"]
+    volgorde: ["v", "stappen", "uitleg"], label: ["fig", "labels"], som: ["maak"]
   };
+  // Een som is een functie die getallen kiest. We proberen hem een paar keer, zodat fouten direct opvallen.
+  function controleerSom(q, waar, fouten) {
+    const oud = rng, oudModus = oefenModus;
+    try {
+      for (let i = 1; i <= 40; i++) {
+        rng = zaai(i); oefenModus = i % 2 === 0;
+        const r = maak(q);
+        if (!r.v) throw new Error("tekst van de vraag (v) ontbreekt");
+        if (r.type === "mc") { if (!r.opties || r.opties.length < 2) throw new Error("te weinig verschillende antwoorden"); continue; }
+        if (!r.vakjes || !r.vakjes.length) throw new Error("vakjes ontbreken");
+        r.vakjes.forEach(k => { if (!Number.isFinite(k.juist)) throw new Error(`vakje "${k.voor || ""}" heeft geen getal als antwoord`); });
+      }
+    } catch (e) { fouten.push(`${waar}: som gaat mis: ${e.message}`); }
+    rng = oud; oefenModus = oudModus;
+  }
   function controleer() {
     const fouten = [];
     if (!def.titel) fouten.push("titel ontbreekt");
@@ -50,6 +65,7 @@ const Toets = (() => {
           const waar = `${s.id} onderwerp ${i + 1}${o.varianten ? ` variant ${j + 1}` : ""}`;
           if (!VERPLICHT[q.type]) { fouten.push(`${waar}: onbekend type "${q.type}"`); return; }
           VERPLICHT[q.type].forEach(k => { if (q[k] == null) fouten.push(`${waar}: "${k}" ontbreekt`); });
+          if (q.type === "som" && typeof q.maak === "function") controleerSom(q, waar, fouten);
           if (q.fig && !figuren[q.fig]) fouten.push(`${waar}: figuur "${q.fig}" bestaat niet`);
           if (q.type === "mc" && q.fout && q.fout.length < 1) fouten.push(`${waar}: minstens één fout antwoord nodig`);
           if (q.type === "label" && Object.keys(q.labels || {}).length < 4) fouten.push(`${waar}: minstens 4 labels nodig`);
@@ -101,12 +117,36 @@ const Toets = (() => {
       return { ...q, paren, keuzes };
     }
     if (q.type === "volgorde") return { ...q, getoond: schud(q.stappen) };
+    if (q.type === "som") {
+      const r = q.maak({ getal: (a, b) => a + Math.floor(rng() * (b - a + 1)), kies, schud, oefen: oefenModus });
+      if (r.type === "mc") {
+        const juist = String(r.juist);
+        const fout = [...new Set(r.fout.map(String))].filter(f => f !== juist);
+        return maak({ bron: q.bron, ...r, juist, fout, som: true });
+      }
+      return { bron: q.bron, ...r, type: "som" };
+    }
     return { ...q };
   }
 
   /* ---------- tonen ---------- */
-  const TYPENAAM = { mc: "meerkeuze", open: "open vraag – gebruik vaktermen", koppel: "koppelen", volgorde: "volgorde" };
+  const TYPENAAM = { som: "bereken", mc: "meerkeuze", open: "open vraag – gebruik vaktermen", koppel: "koppelen", volgorde: "volgorde" };
+  // In sommen mag x_top: na het escapen wordt _woord een subscript.
+  const wis = s => esc(s).replace(/_([a-z]+)/gi, "<sub>$1</sub>");
+  const toonGetal = x => String(Math.round(x * 1e6) / 1e6).replace(".", ",").replace("-", "−");
+  // Leest een getal zoals de leerling het typt: -1,5  12½  12 1/2  25/2. Geen eval; alles wat niet past is NaN.
+  function leesGetal(s) {
+    s = String(s).trim().replace(/[−–]/g, "-").replace(/,/g, ".").replace(/½/g, " 1/2").replace(/\s+/g, " ").trim();
+    let m;
+    if ((m = s.match(/^(-?)\s?(\d+(?:\.\d+)?|\.\d+)$/))) return (m[1] ? -1 : 1) * Number(m[2]);
+    if ((m = s.match(/^(-?)\s?(?:(\d+) )?(\d+)\/(\d+)$/)) && Number(m[4]) > 0)
+      return (m[1] ? -1 : 1) * (Number(m[2] || 0) + Number(m[3]) / Number(m[4]));
+    return NaN;
+  }
   function invoer(q, id) {
+    if (q.type === "som") return `<div class="vakjes">` + q.vakjes.map((k, i) =>
+      `<label>${wis(k.voor || "")} <input type="text" autocomplete="off" maxlength="30" name="${id}_${i}" size="7"> ${wis(k.na || "")}</label>`).join("") +
+      `</div>` + (q.hint ? `<div class="hint">${wis(q.hint)}</div>` : `<div class="hint">Een komma of een breuk zoals 5/2 mag ook.</div>`);
     if (q.type === "mc") return `<div class="opties">` + q.opties.map(o =>
       `<label><input type="radio" name="${id}" value="${esc(o)}">${esc(o)}</label>`).join("") + `</div>`;
     if (q.type === "open") return `<textarea name="${id}" placeholder="Typ hier je antwoord in hele zinnen…"></textarea>`;
@@ -123,8 +163,8 @@ const Toets = (() => {
   }
 
   function vraagHtml(q, id, nr) {
-    return `<div class="vraag" id="${id}"><h3><span class="nr">${nr}</span>${esc(q.v)}<span class="type">${q.tijdlijn ? "tijdlijn" : TYPENAAM[q.type]}</span></h3>` +
-      (q.fig ? `<div class="figuur">${figuren[q.fig]()}</div>` : "") + invoer(q, id) + `<div class="fb"></div></div>`;
+    return `<div class="vraag" id="${id}"><h3><span class="nr">${nr}</span>${q.type === "som" || q.som ? wis(q.v) : esc(q.v)}<span class="type">${q.tijdlijn ? "tijdlijn" : TYPENAAM[q.type]}</span></h3>` +
+      (q.svg ? `<div class="figuur">${q.svg}</div>` : "") + (q.fig ? `<div class="figuur">${figuren[q.fig]()}</div>` : "") + invoer(q, id) + `<div class="fb"></div></div>`;
   }
 
   function toon(lijst) {
@@ -197,6 +237,18 @@ const Toets = (() => {
         regels.map(r => `<li class="${r.ok ? "ok" : "nok"}">${esc(r.st)} ${r.ok ? "✔" : `✘ (jij: ${esc(r.gekozen || "–")})`}</li>`).join("") +
         `</ol><div><strong>Uitleg:</strong> ${esc(q.uitleg)}</div>`;
     }
+    if (q.type === "som") {
+      const res = q.vakjes.map((k, i) => {
+        const tekst = $(`input[name="${id}_${i}"]`, el).value, x = leesGetal(tekst);
+        return { k, tekst, ok: Math.abs(x - k.juist) <= (k.marge ?? 1e-6) };
+      });
+      const n = res.filter(r => r.ok).length;
+      score = n / res.length;
+      html = `<div class="kop ${score === 1 ? "ok" : "nok"}">${score === 1 ? "✔ Goed!" : res.length > 1 ? `${n} van ${res.length} goed` : "✘ Fout."}</div><ul>` +
+        res.map(r => `<li class="${r.ok ? "ok" : "nok"}">${r.ok ? "✔" : "✘"} ${wis(r.k.voor || "")} <strong>${esc(r.k.toon ?? toonGetal(r.k.juist))}</strong> ${wis(r.k.na || "")}` +
+          (r.ok ? "" : ` <em>(jij: ${esc(r.tekst.trim() || "niets")})</em>`) + `</li>`).join("") + `</ul>`;
+    }
+    if (q.uitwerking) html += `<div class="uitwerking"><strong>Uitwerking:</strong><br>${q.uitwerking.map(wis).join("<br>")}</div>`;
     if (q.bron) html += `<div class="bron">📖 Hier vind je de uitleg: ${esc(bronTekst(q.bron))}</div>`;
     $(".fb", el).innerHTML = `<div class="feedback ${score === 1 ? "goed" : score === 0 ? "fout" : "half"}">${html}</div>`;
     el.querySelectorAll("input,textarea,select,button").forEach(x => x.disabled = true);
@@ -218,6 +270,7 @@ const Toets = (() => {
     if ($(".tijdlijn", el)) return !$(".tl-pool .tl-item", el);
     if (q.type === "mc") return !!$(`input[name="${id}"]:checked`, el);
     if (q.type === "open") return $("textarea", el).value.trim() !== "";
+    if (q.type === "som") return [...el.querySelectorAll("input")].every(i => i.value.trim());
     return [...el.querySelectorAll("select")].every(s => s.value);
   }
 
@@ -247,7 +300,7 @@ const Toets = (() => {
 
   /* ---------- toets samenstellen ---------- */
   function stelSamen(code, sectieIds, max) {
-    rng = zaai(code);
+    rng = zaai(code); oefenModus = false;
     const lijst = [];
     for (const s of def.secties) {
       if (!sectieIds.includes(s.id)) continue;
@@ -261,7 +314,7 @@ const Toets = (() => {
   /* ---------- oefenmodus: één vraag per scherm ---------- */
   let oefen = null;
   function oefenLijst(code, sectieIds, max) {
-    rng = zaai(code);
+    rng = zaai(code); oefenModus = true;
     const lijst = [];
     for (const s of def.secties) {
       if (!sectieIds.includes(s.id)) continue;
@@ -497,5 +550,5 @@ const Toets = (() => {
     if (parseInt(params.get("code"), 10) > 0) $("#start").click();
   }
 
-  return { start, figuur, marker, _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
+  return { start, figuur, marker, _leesGetal: leesGetal, _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
 })();
