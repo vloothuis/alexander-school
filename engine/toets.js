@@ -145,7 +145,7 @@ const Toets = (() => {
   }
   function invoer(q, id) {
     if (q.type === "som") return `<div class="vakjes">` + q.vakjes.map((k, i) =>
-      `<label>${wis(k.voor || "")} <input type="text" autocomplete="off" name="${id}_${i}" size="7"> ${wis(k.na || "")}</label>`).join("") +
+      `<label>${wis(k.voor || "")} <input type="text" autocomplete="off" maxlength="30" name="${id}_${i}" size="7"> ${wis(k.na || "")}</label>`).join("") +
       `</div>` + (q.hint ? `<div class="hint">${wis(q.hint)}</div>` : `<div class="hint">Een komma of een breuk zoals 5/2 mag ook.</div>`);
     if (q.type === "mc") return `<div class="opties">` + q.opties.map(o =>
       `<label><input type="radio" name="${id}" value="${esc(o)}">${esc(o)}</label>`).join("") + `</div>`;

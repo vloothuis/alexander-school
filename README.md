@@ -100,7 +100,8 @@ Open daarna http://localhost:8000/.
 
 - **Wat er is:** statische bestanden op GitHub Pages. Er is geen server-code, geen login, en er worden geen antwoorden opgeslagen of verstuurd.
 - **Invoer:** antwoorden van leerlingen en de parameter `?code=`. De engine toont alle tekst via escaping, zodat invoer geen HTML of scripts kan toevoegen.
-- **Antwoorden bij sommen** worden alleen met vaste patronen als getal gelezen, nooit uitgevoerd als code.
+- **Antwoorden bij sommen** worden alleen met vaste patronen als getal gelezen, nooit uitgevoerd als code Een vakje neemt maximaal 30 tekens; alles wat geen getal is, telt als fout.
+- **Figuren bij sommen** (`svg`) zet de engine zonder escaping in de pagina. De som bouwt ze zelf uit getallen en letters; er komt geen invoer van de leerling in.
 - **Vragenbestanden** zijn code. Alleen mensen met schrijfrecht op de repo kunnen ze aanpassen.
 - **Spieken:** de juiste antwoorden staan in `vragen.js` en zijn dus te lezen. Dat is acceptabel voor een oefentoets, maar maakt de engine ongeschikt voor een echte, beoordeelde toets.
 - **Privacy:** er worden geen gegevens van leerlingen verzameld. Er zijn geen cookies en geen externe scripts.
