@@ -19,7 +19,8 @@ Live: https://vloothuis.github.io/alexander-school/
 2. Pas in `index.html` het pad naar de engine aan. Vanuit `periode-3/aardrijkskunde/` is dat `../../engine/`.
 3. Schrijf de vragen in `vragen.js`.
 4. Zet een link in de `index.html` in de hoofdmap en in die van de periode (bijvoorbeeld `periode-3/index.html`; maak die als hij nog niet bestaat).
-5. Open de toets in de browser. Fouten in het vragenbestand staan in een rood blok bovenaan de pagina.
+5. Hoog na een wijziging aan `engine/` het getal in `?v=` achter de script- en stylesheetlinks op in alle toetspagina's. Anders gebruikt een browser tot 10 minuten de oude versie.
+6. Open de toets in de browser. Fouten in het vragenbestand staan in een rood blok bovenaan de pagina.
 
 ## Hoe de willekeur werkt
 
