@@ -73,7 +73,7 @@ const Toets = (() => {
         });
       });
     });
-    (def.begrippen || []).forEach((b, i) => { if (!b.term || !b.uitleg) fouten.push(`begrip ${i + 1}: term of uitleg ontbreekt`); });
+    (def.begrippen || []).forEach((b, i) => { if (!b.term || !b.uitleg) fouten.push(`begrip ${i + 1}: term of uitleg ontbreekt`); if (b.svg != null && typeof b.svg !== "string") fouten.push(`begrip ${i + 1}: svg moet tekst zijn`); });
     return fouten;
   }
 
@@ -404,7 +404,7 @@ const Toets = (() => {
       const voor = k.andersom ? b.uitleg : b.term, achter = k.andersom ? b.term : b.uitleg;
       html += `<div class="kaart ${k.om ? "om" : ""}" id="kaart" tabindex="0">
         <div class="voor">${esc(voor)}</div>
-        ${k.om ? `<div class="achter">${esc(achter)}${b.bron ? `<div class="bron">📖 ${esc(bronTekst(b.bron))}</div>` : ""}</div>` :
+        ${k.om ? `<div class="achter">${esc(achter)}${b.svg ? `<div class="figuur">${b.svg}</div>` : ""}${b.bron ? `<div class="bron">📖 ${esc(bronTekst(b.bron))}</div>` : ""}</div>` :
           `<div class="hint">Bedenk eerst zelf ${k.andersom ? "welk begrip dit is" : "wat dit betekent"}. Tik dan op de kaart.</div>`}
       </div>
       <div class="kaartknoppen">${k.om

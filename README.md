@@ -49,7 +49,7 @@ begrippen: [
 ]
 ```
 
-`sectie` en `bron` zijn optioneel. Met `sectie` volgt de kaart de gekozen onderdelen.
+`sectie`, `bron` en `svg` zijn optioneel. Met `sectie` volgt de kaart de gekozen onderdelen. `svg` is een figuur die op de achterkant van de kaart verschijnt, bijvoorbeeld een driehoek met de schuine zijde gemarkeerd (zie `periode-2/wiskunde/vragen.js`). Met `sectie` volgt de kaart de gekozen onderdelen.
 
 ## Vraagtypen
 
