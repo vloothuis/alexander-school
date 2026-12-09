@@ -17,6 +17,56 @@ const Toets = (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ");
+  /* ---------- open vragen: tolerant zoeken ---------- */
+  // Kleine letters, geen accenten, leestekens en streepjes worden spaties.
+  const kaalTekst = s => norm(s).replace(/[^a-z0-9]+/g, " ").trim();
+  // Kleinste aantal tikfouten (letter erbij, eraf, anders of twee omgewisseld)
+  // tussen w en een willekeurig stuk van t. Zo telt "zaatcellen" als "zaadcel".
+  function afstandIn(w, t) {
+    let p2 = null, p = new Array(t.length + 1).fill(0), min = w.length;
+    for (let i = 1; i <= w.length; i++) {
+      const r = [i];
+      for (let j = 1; j <= t.length; j++) {
+        const k = w[i - 1] === t[j - 1] ? 0 : 1;
+        r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + k);
+        if (p2 && i > 1 && j > 1 && w[i - 1] === t[j - 2] && w[i - 2] === t[j - 1]) r[j] = Math.min(r[j], p2[j - 2] + 1);
+      }
+      p2 = p; p = r;
+    }
+    for (let j = 0; j <= t.length; j++) min = Math.min(min, p[j]);
+    return min;
+  }
+  const marge = w => w.length >= 9 ? 2 : w.length >= 5 ? 1 : 0; // korte woorden moeten precies kloppen
+  // Zoekt een vakterm in het antwoord. Geeft "goed", "spelling" (gevonden met een tikfout) of null.
+  function vind(tekst, woord) {
+    const w = kaalTekst(woord);
+    if (!w || !tekst) return null;
+    // Een spatie aan het begin of eind van een vakterm betekent: daar moet het woord ophouden.
+    const zoek = (/^\s/.test(woord) ? " " : "") + w + (/\s$/.test(woord) ? " " : "");
+    if ((" " + tekst + " ").includes(zoek)) return "goed";
+    // "zaad cel" en "noordholland" tellen ook (alleen bij langere termen, anders te veel toevallige treffers).
+    // Losser zoeken alleen als elk woord van de term lang genoeg is
+    // ("bevruchte eicel" ja, "voor de" nee: "de" staat in bijna elk antwoord).
+    const delen = w.split(" "), tokens = tekst.split(" ");
+    if (delen.some(d => d.length < 4)) return null;
+    const zonder = w.replace(/ /g, "");
+    if (zonder.length >= 5 && tekst.replace(/ /g, "").includes(zonder)) return "goed";
+    // De woorden van een woordgroep mogen in een andere volgorde staan.
+    let spelling = false;
+    for (const d of delen) {
+      if (tokens.some(t => t.includes(d))) continue;
+      const m = marge(d);
+      if (m && tokens.some(t => afstandIn(d, t) <= m)) { spelling = true; continue; }
+      return null;
+    }
+    return spelling ? "spelling" : "goed";
+  }
+  function vindGroep(tekst, g) {
+    let uit = null;
+    for (const w of g.woorden) { const r = vind(tekst, w); if (r === "goed") return { ok: true }; if (r) uit = { ok: true, spelling: w }; }
+    return uit || { ok: false };
+  }
+
   function zaai(a) { // mulberry32: kleine voorspelbare toevalsgenerator
     return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
@@ -149,7 +199,7 @@ const Toets = (() => {
       `</div>` + (q.hint ? `<div class="hint">${wis(q.hint)}</div>` : `<div class="hint">Een komma of een breuk zoals 5/2 mag ook.</div>`);
     if (q.type === "mc") return `<div class="opties">` + q.opties.map(o =>
       `<label><input type="radio" name="${id}" value="${esc(o)}">${esc(o)}</label>`).join("") + `</div>`;
-    if (q.type === "open") return `<textarea name="${id}" placeholder="Typ hier je antwoord in hele zinnen…"></textarea>`;
+    if (q.type === "open") return `<textarea name="${id}" maxlength="2000" placeholder="Typ hier je antwoord in hele zinnen…"></textarea>`;
     if (q.type === "koppel") return `<table class="koppel">` + q.paren.map((p, i) =>
       `<tr><td><strong>${esc(p[0])}</strong></td><td><select name="${id}_${i}"><option value="">– kies –</option>` +
       q.keuzes.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join("") + `</select></td></tr>`).join("") + `</table>`;
@@ -205,13 +255,13 @@ const Toets = (() => {
       html += `<div><strong>Waarom:</strong> ${esc(q.uitleg)}</div>`;
     }
     if (q.type === "open") {
-      const tekst = norm($("textarea", el).value);
-      const res = q.groepen.map(g => ({ g, ok: tekst.length > 0 && g.woorden.some(w => tekst.includes(norm(w))) }));
+      const tekst = kaalTekst($("textarea", el).value);
+      const res = q.groepen.map(g => ({ g, ...vindGroep(tekst, g) }));
       const n = res.filter(r => r.ok).length;
       score = n / q.groepen.length;
       html = `<div class="kop ${score === 1 ? "ok" : "nok"}">${score === 1 ? "✔ Alle begrippen gevonden!" : tekst ? `${n} van ${q.groepen.length} begrippen gevonden` : "✘ Niet beantwoord."}</div>
         <div>Deze begrippen moeten in je antwoord terugkomen:</div><ul>` +
-        res.map(r => `<li class="${r.ok ? "ok" : "nok"}">${r.ok ? "✔" : "✘"} ${esc(r.g.naam)}</li>`).join("") + `</ul>
+        res.map(r => `<li class="${r.ok ? "ok" : "nok"}">${r.ok ? "✔" : "✘"} ${esc(r.g.naam)}${r.spelling ? ` <em>(let op de spelling: ${esc(r.spelling)})</em>` : ""}</li>`).join("") + `</ul>
         <div><strong>Voorbeeldantwoord:</strong> ${esc(q.model)}</div>
         <div style="font-size:.85rem;color:#555;margin-top:4px">Let op: de computer controleert alleen of de begrippen erin staan. Lees het voorbeeldantwoord en kijk of jouw uitleg ook klopt.</div>`;
     }
@@ -280,8 +330,8 @@ const Toets = (() => {
   function scoreVan(q, el, id) {
     if (q.type === "mc") { const g = $(`input[name="${id}"]:checked`, el); return { score: g && g.value === q.juist ? 1 : 0, delen: [] }; }
     if (q.type === "open") {
-      const tekst = norm($("textarea", el).value);
-      const n = q.groepen.filter(g => tekst && g.woorden.some(w => tekst.includes(norm(w)))).length;
+      const tekst = kaalTekst($("textarea", el).value);
+      const n = q.groepen.filter(g => vindGroep(tekst, g).ok).length;
       return { score: n / q.groepen.length, delen: [], n, m: q.groepen.length };
     }
     let delen = [];
@@ -643,5 +693,5 @@ const Toets = (() => {
     if (parseInt(params.get("code"), 10) > 0) $("#start").click();
   }
 
-  return { start, figuur, marker, _leesGetal: leesGetal, _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
+  return { start, figuur, marker, _leesGetal: leesGetal, _vind: (t, w) => vind(kaalTekst(t), w), _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
 })();
