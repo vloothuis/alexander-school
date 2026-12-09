@@ -23,8 +23,8 @@ const Toets = (() => {
   //  - "tolerant" (standaard): kleine tikfouten, accenten, losse of aaneengeschreven woorden en een andere
   //    woordvolgorde mogen;
   //  - "precies": geen tikfouten, de rest mag nog wel;
-  //  - "streng": het woord moet letterlijk zo in het antwoord staan, accenten tellen mee
-  //    (handig voor Frans of Duits). Hoofdletters en leestekens tellen nooit mee.
+  //  - "streng": het hele woord moet letterlijk zo in het antwoord staan, accenten tellen mee,
+  //    geen langere vormen (voor talen). Hoofdletters en leestekens tellen nooit mee.
   const SPELLING = ["tolerant", "precies", "streng"];
   // Kleine letters; leestekens en streepjes worden spaties. Accenten verdwijnen, behalve bij "streng".
   const kaalTekst = (s, accenten) => accenten
@@ -53,7 +53,8 @@ const Toets = (() => {
     const tekst = kaalTekst(ruw, streng), w = kaalTekst(woord, streng);
     if (!w || !tekst) return null;
     // Een spatie aan het begin of eind van een vakterm betekent: daar moet het woord ophouden.
-    const zoek = (/^\s/.test(woord) ? " " : "") + w + (/\s$/.test(woord) ? " " : "");
+    // Bij "streng" moet het hele woord kloppen: "la portes" telt niet voor "la porte".
+    const zoek = (streng || /^\s/.test(woord) ? " " : "") + w + (streng || /\s$/.test(woord) ? " " : "");
     if ((" " + tekst + " ").includes(zoek)) return "goed";
     if (streng) return null;
     // Losser zoeken alleen als elk woord van de term lang genoeg is

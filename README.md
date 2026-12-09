@@ -102,7 +102,7 @@ Met `spelling` stel je in hoe streng dit is. Dat kan voor de hele toets (naast `
 |---|---|
 | `"tolerant"` (standaard) | Alles hierboven, ook kleine tikfouten. |
 | `"precies"` | Geen tikfouten. Accenten, losse of aaneengeschreven woorden en een andere woordvolgorde mogen nog wel. |
-| `"streng"` | Het woord moet letterlijk zo in het antwoord staan, met de goede accenten. Alleen hoofdletters en leestekens tellen niet mee. Bedoeld voor bijvoorbeeld Frans of Duits. |
+| `"streng"` | Het hele woord moet letterlijk zo in het antwoord staan, met de goede accenten. Een langere vorm telt niet: "la portes" is fout voor "la porte". Alleen hoofdletters en leestekens tellen niet mee. Bedoeld voor talen zoals Frans of Duits. Zet elke goede vorm in `woorden`. |
 
 Bij `precies` en `streng` op toets- of vraagniveau staat bij de vraag "spelling telt". Een voorbeeld: een vraag in het Nederlands waarbij alleen het Franse woord precies goed moet zijn:
 
