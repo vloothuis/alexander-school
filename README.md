@@ -65,7 +65,7 @@ Velden die elk type kan hebben: `fig` (naam van een figuur) en `bron` (sleutel u
 | Type | Verplichte velden | Uitleg |
 |---|---|---|
 | `mc` | `v`, `juist`, `fout`, `uitleg` | Meerkeuze. `aantal` (standaard 4) is het aantal getoonde opties. |
-| `open` | `v`, `groepen`, `model` | Vrij antwoord. Elke groep is een begrip: `{ naam, woorden: [...] }`. Het begrip telt als gevonden als één van de woorden in het antwoord staat. Hoofdletters en accenten tellen niet mee. |
+| `open` | `v`, `groepen`, `model` | Vrij antwoord. Elke groep is een begrip: `{ naam, woorden: [...] }`. Het begrip telt als gevonden als één van de woorden in het antwoord staat. Zie "Hoe open vragen worden nagekeken". |
 | `koppel` | `v`, `paren`, `uitleg` | Paren `[links, rechts]`. Optioneel `aantal`. |
 | `volgorde` | `v`, `stappen`, `uitleg` | Stappen in de juiste volgorde. |
 | `som` | `maak` | Een som met getallen die elke keer anders zijn. Zie hieronder. |
@@ -85,6 +85,18 @@ Gebruik alleen deze functies voor willekeur, dan geeft dezelfde toetscode dezelf
 - een meerkeuzevraag: `{ type: "mc", v, juist, fout, uitleg, uitwerking }`. Dubbele foute antwoorden haalt de engine weg.
 
 In `v`, de vakjes en de uitwerking wordt `x_top` geschreven als x met `top` eronder. `svg` is een figuur die de som zelf tekent. Bij het laden probeert de engine elke som 40 keer; fouten staan in het rode blok. De wiskundetoets geeft in de toets invulsommen en in de oefenmodus de helft als meerkeuze. `periode-2/wiskunde/hulp.js` bevat hulpfuncties om getallen en formules te schrijven en figuren te tekenen.
+
+### Hoe open vragen worden nagekeken
+
+De engine zoekt per begrip of één van de `woorden` in het antwoord staat. De volgorde van de begrippen maakt niet uit. De engine is tolerant:
+
+- hoofdletters, accenten, leestekens en streepjes tellen niet mee ("Noord Holland" = "noord-holland");
+- een woord mag langer zijn: "zaadcel" vindt ook "zaadcellen", dus een stam zoals "beweg" werkt goed;
+- een term mag aan elkaar of los: "zaad cel" telt voor "zaadcel";
+- een woordgroep mag in een andere volgorde: "eicel die bevrucht is" telt voor "bevruchte eicel";
+- kleine tikfouten mogen: 1 fout bij woorden van 5 tot 8 letters, 2 bij langere woorden. Een fout is een letter erbij, eraf, anders, of twee letters omgewisseld. De leerling ziet dan "let op de spelling" met het goede woord.
+
+Woorden korter dan 5 letters moeten precies kloppen ("kern", "ijs", "xy"). Bestaat een woordgroep uit een kort woord, zoals "voor de ", dan moet hij precies zo in het antwoord staan. Een spatie aan het begin of eind van een term betekent dat daar het woord moet ophouden. Een antwoord mag maximaal 2000 tekens zijn.
 
 ### Wanneer een open variant zinvol is
 
