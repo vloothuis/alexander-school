@@ -96,6 +96,24 @@ De engine zoekt per begrip of één van de `woorden` in het antwoord staat. De v
 - een woordgroep mag in een andere volgorde: "eicel die bevrucht is" telt voor "bevruchte eicel";
 - kleine tikfouten mogen: 1 fout bij woorden van 5 tot 8 letters, 2 bij langere woorden. Een fout is een letter erbij, eraf, anders, of twee letters omgewisseld. De leerling ziet dan "let op de spelling" met het goede woord.
 
+Met `spelling` stel je in hoe streng dit is. Dat kan voor de hele toets (naast `titel`), per vraag of per groep; de meest specifieke instelling wint.
+
+| `spelling` | Wat mag er |
+|---|---|
+| `"tolerant"` (standaard) | Alles hierboven, ook kleine tikfouten. |
+| `"precies"` | Geen tikfouten. Accenten, losse of aaneengeschreven woorden en een andere woordvolgorde mogen nog wel. |
+| `"streng"` | Het hele woord moet letterlijk zo in het antwoord staan, met de goede accenten. Een langere vorm telt niet: "la portes" is fout voor "la porte". Alleen hoofdletters en leestekens tellen niet mee. Bedoeld voor talen zoals Frans of Duits. Zet elke goede vorm in `woorden`. |
+
+Bij `precies` en `streng` op toets- of vraagniveau staat bij de vraag "spelling telt". Een voorbeeld: een vraag in het Nederlands waarbij alleen het Franse woord precies goed moet zijn:
+
+```js
+{ type: "open", v: "Wat betekent 'la fenêtre' en hoe schrijf je 'de deur' in het Frans?", model: "Een raam. De deur is la porte.",
+  groepen: [
+    { naam: "raam", woorden: ["raam"] },
+    { naam: "la porte", woorden: ["la porte"], spelling: "streng" }
+  ] }
+```
+
 Woorden korter dan 5 letters moeten precies kloppen ("kern", "ijs", "xy"). Bestaat een woordgroep uit een kort woord, zoals "voor de ", dan moet hij precies zo in het antwoord staan. Een spatie aan het begin of eind van een term betekent dat daar het woord moet ophouden. Een antwoord mag maximaal 2000 tekens zijn.
 
 ### Wanneer een open variant zinvol is

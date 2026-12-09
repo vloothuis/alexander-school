@@ -27,6 +27,8 @@ Toets.start({
       { varianten: [
         { type: "mc", v: "Hoeveel provincies heeft Nederland?", juist: "12", fout: ["10", "11", "13"], bron: "p1",
           uitleg: "Nederland heeft 12 provincies." },
+        // Open vraag. Kleine tikfouten mogen; zet spelling: "precies" of "streng" op de vraag,
+        // een groep of de hele toets om dat uit te zetten (zie README).
         { type: "open", v: "Noem de provincie waarin Amsterdam ligt en de provincie waarin Den Haag ligt.", bron: "p1",
           groepen: [ { naam: "Noord-Holland", woorden: ["noord-holland", "noord holland"] },
                      { naam: "Zuid-Holland", woorden: ["zuid-holland", "zuid holland"] } ],

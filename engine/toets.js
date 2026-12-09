@@ -18,8 +18,18 @@ const Toets = (() => {
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ");
   /* ---------- open vragen: tolerant zoeken ---------- */
-  // Kleine letters, geen accenten, leestekens en streepjes worden spaties.
-  const kaalTekst = s => norm(s).replace(/[^a-z0-9]+/g, " ").trim();
+  // Hoe streng de spelling van een begrip telt. In te stellen per toets, per vraag en per groep
+  // (de meest specifieke wint):
+  //  - "tolerant" (standaard): kleine tikfouten, accenten, losse of aaneengeschreven woorden en een andere
+  //    woordvolgorde mogen;
+  //  - "precies": geen tikfouten, de rest mag nog wel;
+  //  - "streng": het hele woord moet letterlijk zo in het antwoord staan, accenten tellen mee,
+  //    geen langere vormen (voor talen). Hoofdletters en leestekens tellen nooit mee.
+  const SPELLING = ["tolerant", "precies", "streng"];
+  // Kleine letters; leestekens en streepjes worden spaties. Accenten verdwijnen, behalve bij "streng".
+  const kaalTekst = (s, accenten) => accenten
+    ? String(s).toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    : norm(s).replace(/[^a-z0-9]+/g, " ").trim();
   // Kleinste aantal tikfouten (letter erbij, eraf, anders of twee omgewisseld)
   // tussen w en een willekeurig stuk van t. Zo telt "zaatcellen" als "zaadcel".
   function afstandIn(w, t) {
@@ -37,33 +47,37 @@ const Toets = (() => {
     return min;
   }
   const marge = w => w.length >= 9 ? 2 : w.length >= 5 ? 1 : 0; // korte woorden moeten precies kloppen
-  // Zoekt een vakterm in het antwoord. Geeft "goed", "spelling" (gevonden met een tikfout) of null.
-  function vind(tekst, woord) {
-    const w = kaalTekst(woord);
+  // Zoekt een vakterm in het antwoord (ruwe tekst). Geeft "goed", "spelling" (gevonden met een tikfout) of null.
+  function vind(ruw, woord, niveau = "tolerant") {
+    const streng = niveau === "streng";
+    const tekst = kaalTekst(ruw, streng), w = kaalTekst(woord, streng);
     if (!w || !tekst) return null;
     // Een spatie aan het begin of eind van een vakterm betekent: daar moet het woord ophouden.
-    const zoek = (/^\s/.test(woord) ? " " : "") + w + (/\s$/.test(woord) ? " " : "");
+    // Bij "streng" moet het hele woord kloppen: "la portes" telt niet voor "la porte".
+    const zoek = (streng || /^\s/.test(woord) ? " " : "") + w + (streng || /\s$/.test(woord) ? " " : "");
     if ((" " + tekst + " ").includes(zoek)) return "goed";
-    // "zaad cel" en "noordholland" tellen ook (alleen bij langere termen, anders te veel toevallige treffers).
+    if (streng) return null;
     // Losser zoeken alleen als elk woord van de term lang genoeg is
     // ("bevruchte eicel" ja, "voor de" nee: "de" staat in bijna elk antwoord).
     const delen = w.split(" "), tokens = tekst.split(" ");
     if (delen.some(d => d.length < 4)) return null;
+    // "zaad cel" en "noordholland" tellen ook.
     const zonder = w.replace(/ /g, "");
     if (zonder.length >= 5 && tekst.replace(/ /g, "").includes(zonder)) return "goed";
     // De woorden van een woordgroep mogen in een andere volgorde staan.
     let spelling = false;
     for (const d of delen) {
       if (tokens.some(t => t.includes(d))) continue;
-      const m = marge(d);
+      const m = niveau === "tolerant" ? marge(d) : 0;
       if (m && tokens.some(t => afstandIn(d, t) <= m)) { spelling = true; continue; }
       return null;
     }
     return spelling ? "spelling" : "goed";
   }
-  function vindGroep(tekst, g) {
+  const spellingVan = (q, g) => g.spelling || q.spelling || def.spelling || "tolerant";
+  function vindGroep(ruw, q, g) {
     let uit = null;
-    for (const w of g.woorden) { const r = vind(tekst, w); if (r === "goed") return { ok: true }; if (r) uit = { ok: true, spelling: w }; }
+    for (const w of g.woorden) { const r = vind(ruw, w, spellingVan(q, g)); if (r === "goed") return { ok: true }; if (r) uit = { ok: true, spelling: w }; }
     return uit || { ok: false };
   }
 
@@ -107,6 +121,7 @@ const Toets = (() => {
   function controleer() {
     const fouten = [];
     if (!def.titel) fouten.push("titel ontbreekt");
+    if (def.spelling != null && !SPELLING.includes(def.spelling)) fouten.push(`spelling moet tolerant, precies of streng zijn`);
     (def.secties || []).forEach(s => {
       if (!s.id || !s.titel) fouten.push(`onderdeel zonder id of titel`);
       (s.onderwerpen || []).forEach((o, i) => {
@@ -118,6 +133,8 @@ const Toets = (() => {
           if (q.type === "som" && typeof q.maak === "function") controleerSom(q, waar, fouten);
           if (q.fig && !figuren[q.fig]) fouten.push(`${waar}: figuur "${q.fig}" bestaat niet`);
           if (q.type === "mc" && q.fout && q.fout.length < 1) fouten.push(`${waar}: minstens één fout antwoord nodig`);
+          if (q.spelling != null && !SPELLING.includes(q.spelling)) fouten.push(`${waar}: spelling moet tolerant, precies of streng zijn`);
+          (q.type === "open" && q.groepen || []).forEach(g => { if (g.spelling != null && !SPELLING.includes(g.spelling)) fouten.push(`${waar}: spelling van "${g.naam}" moet tolerant, precies of streng zijn`); });
           if (q.type === "label" && Object.keys(q.labels || {}).length < 4) fouten.push(`${waar}: minstens 4 labels nodig`);
           if (q.bron && def.bronnen && !def.bronnen[q.bron] && /^[a-z0-9_-]+$/i.test(q.bron)) fouten.push(`${waar}: bron "${q.bron}" staat niet in bronnen`);
         });
@@ -213,7 +230,7 @@ const Toets = (() => {
   }
 
   function vraagHtml(q, id, nr, knop) {
-    return `<div class="vraag" id="${id}"><h3><span class="nr">${nr}</span>${q.type === "som" || q.som ? wis(q.v) : esc(q.v)}<span class="type">${q.tijdlijn ? "tijdlijn" : TYPENAAM[q.type]}</span></h3>` +
+    return `<div class="vraag" id="${id}"><h3><span class="nr">${nr}</span>${q.type === "som" || q.som ? wis(q.v) : esc(q.v)}<span class="type">${q.tijdlijn ? "tijdlijn" : TYPENAAM[q.type]}${q.type === "open" && (q.spelling || def.spelling || "tolerant") !== "tolerant" ? " – spelling telt" : ""}</span></h3>` +
       (q.svg ? `<div class="figuur">${q.svg}</div>` : "") + (q.fig ? `<div class="figuur">${figuren[q.fig]()}</div>` : "") + invoer(q, id) +
       (knop ? `<button type="button" class="klein vraagknop" data-id="${id}">Controleer</button>` : "") + `<div class="fb"></div></div>`;
   }
@@ -255,8 +272,8 @@ const Toets = (() => {
       html += `<div><strong>Waarom:</strong> ${esc(q.uitleg)}</div>`;
     }
     if (q.type === "open") {
-      const tekst = kaalTekst($("textarea", el).value);
-      const res = q.groepen.map(g => ({ g, ...vindGroep(tekst, g) }));
+      const ruw = $("textarea", el).value, tekst = ruw.trim();
+      const res = q.groepen.map(g => ({ g, ...vindGroep(ruw, q, g) }));
       const n = res.filter(r => r.ok).length;
       score = n / q.groepen.length;
       html = `<div class="kop ${score === 1 ? "ok" : "nok"}">${score === 1 ? "✔ Alle begrippen gevonden!" : tekst ? `${n} van ${q.groepen.length} begrippen gevonden` : "✘ Niet beantwoord."}</div>
@@ -330,8 +347,8 @@ const Toets = (() => {
   function scoreVan(q, el, id) {
     if (q.type === "mc") { const g = $(`input[name="${id}"]:checked`, el); return { score: g && g.value === q.juist ? 1 : 0, delen: [] }; }
     if (q.type === "open") {
-      const tekst = kaalTekst($("textarea", el).value);
-      const n = q.groepen.filter(g => vindGroep(tekst, g).ok).length;
+      const ruw = $("textarea", el).value;
+      const n = q.groepen.filter(g => vindGroep(ruw, q, g).ok).length;
       return { score: n / q.groepen.length, delen: [], n, m: q.groepen.length };
     }
     let delen = [];
@@ -353,7 +370,7 @@ const Toets = (() => {
       const g = $(`input[name="${it.id}"]:checked`, el);
       if (g) { g.closest("label").classList.add("gekozenfout"); g.checked = false; g.disabled = true; }
       tekst = g ? "✘ Dat is niet goed. Kies een ander antwoord." : "✘ Je hebt nog niets gekozen.";
-    } else if (it.q.type === "open") tekst = `✘ Er ontbreken nog ${r.m - r.n} van de ${r.m} begrippen. Vul je antwoord aan.`;
+    } else if (it.q.type === "open") tekst = `✘ Er ${r.m - r.n === 1 ? "ontbreekt" : "ontbreken"} nog ${r.m - r.n} van de ${r.m} begrippen. Vul je antwoord aan.`;
     else {
       r.delen.forEach(d => { d.el.classList.toggle("mis", !d.ok); d.el.classList.toggle("raak", d.ok); if (d.ok && !d.los) d.el.disabled = true; });
       tekst = r.m === 1 ? "✘ Dat is niet goed. Probeer het nog een keer." : `✘ ${r.n} van de ${r.m} goed. Verbeter wat rood is.`;
@@ -693,5 +710,5 @@ const Toets = (() => {
     if (parseInt(params.get("code"), 10) > 0) $("#start").click();
   }
 
-  return { start, figuur, marker, _leesGetal: leesGetal, _vind: (t, w) => vind(kaalTekst(t), w), _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
+  return { start, figuur, marker, _leesGetal: leesGetal, _vind: vind, _stelSamen: stelSamen, _controleer: () => controleer(), _oefen: () => oefen };
 })();
