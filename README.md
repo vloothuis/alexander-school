@@ -35,8 +35,15 @@ Live: https://vloothuis.github.io/alexander-school/
 
 Op het startscherm kiest de leerling wat er gebeurt. De keuze staat in de link als `modus=oefen` of `modus=kaarten`.
 
-- **Toets:** alle vragen op één pagina, nakijken aan het eind, met cijfer.
-- **Oefenen:** één vraag per scherm. Na "Controleer" ziet de leerling direct de uitleg en gaat dan naar de volgende vraag. Een vraag die niet helemaal goed was, komt aan het eind van de ronde nog een keer terug (maximaal twee keer). In de oefenmodus:
+Bij toets en oefenen werkt controleren in twee pogingen:
+
+1. Is het antwoord niet (helemaal) goed, dan ziet de leerling alleen wát er fout is: het gekozen antwoord of de vakjes worden rood. Het juiste antwoord blijft nog verborgen. Goede vakjes worden groen en zijn vast.
+2. Na de tweede poging ziet de leerling het juiste antwoord en de uitleg.
+
+Wat de leerling pas bij de tweede poging goed heeft, telt voor de helft. De uitslag toont het cijfer, hoeveel vragen in één keer goed waren, en het cijfer met alleen de eerste pogingen. Enter controleert de vraag; in een tekstvak voor een open vraag is dat Ctrl+Enter of Cmd+Enter. Na het controleren gaat de cursor naar de volgende vraag (toets) of de knop "Volgende" (oefenen).
+
+- **Toets:** alle vragen op één pagina. Elke vraag heeft een eigen knop "Controleer". "Nakijken" geeft het cijfer; vragen die de leerling nog niet controleerde, tellen dan als één poging.
+- **Oefenen:** één vraag per scherm. Na "Controleer" ziet de leerling direct of het goed is en gaat dan naar de volgende vraag. Een vraag die niet helemaal goed was, komt aan het eind van de ronde nog een keer terug (maximaal twee keer). In de oefenmodus:
   - komen alle varianten van een onderwerp aan bod, niet één;
   - staan geen open vragen; die zitten alleen in de toets;
   - wordt een `label`-vraag een plaat: zet bij elk nummer het juiste begrip;
