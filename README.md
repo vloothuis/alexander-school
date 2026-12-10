@@ -12,6 +12,9 @@ Live: https://vloothuis.github.io/alexander-school/
 | `periode-2/bio/` | Biologie H11: voortplanting en erfelijkheid. |
 | `periode-2/aardrijkskunde/` | Aardrijkskunde: exogene processen en het landschap van Nederland. |
 | `periode-2/wiskunde/` | Wiskunde H3 en H5: verbanden en de stelling van Pythagoras. Bijna alles zijn sommen. |
+| `periode-2/engels-woordjes/` | Engels 2V Purple (New Interface 3V), Unit 3 en 4: woordjes. De vragen worden gemaakt uit de woordenlijst. |
+| `periode-2/engels-grammatica/` | Engels 2V Purple, Unit 3 en 4: grammatica uit de Checkbooks. |
+| `periode-2/engels-werkwoorden/` | Engels: onregelmatige werkwoorden. De vragen worden gemaakt uit een tabel. |
 
 ## Een nieuwe toets maken
 
@@ -69,6 +72,7 @@ Velden die elk type kan hebben: `fig` (naam van een figuur) en `bron` (sleutel u
 | `koppel` | `v`, `paren`, `uitleg` | Paren `[links, rechts]`. Optioneel `aantal`. |
 | `volgorde` | `v`, `stappen`, `uitleg` | Stappen in de juiste volgorde. |
 | `som` | `maak` | Een som met getallen die elke keer anders zijn. Zie hieronder. |
+| `vervoeg` | `v`, `vakjes` | Invullen van woordvormen, bijvoorbeeld vervoegingen. Zie "Invulvragen". |
 | `label` | `fig`, `labels` | Vragen bij een genummerde figuur. `labels` is `{ nummer: naam }`, minstens 4. Begint een naam met `het `, dan gebruikt de vraag dat lidwoord (standaard `de`). Optioneel: `wat` ("orgaan", "deel"), `vraag` (welke nummers gevraagd mogen worden) en `uitleg` per naam. |
 
 ### Sommen
@@ -85,6 +89,20 @@ Gebruik alleen deze functies voor willekeur, dan geeft dezelfde toetscode dezelf
 - een meerkeuzevraag: `{ type: "mc", v, juist, fout, uitleg, uitwerking }`. Dubbele foute antwoorden haalt de engine weg.
 
 In `v`, de vakjes en de uitwerking wordt `x_top` geschreven als x met `top` eronder. `svg` is een figuur die de som zelf tekent. Bij het laden probeert de engine elke som 40 keer; fouten staan in het rode blok. De wiskundetoets geeft in de toets invulsommen en in de oefenmodus de helft als meerkeuze. `periode-2/wiskunde/hulp.js` bevat hulpfuncties om getallen en formules te schrijven en figuren te tekenen.
+
+### Invulvragen
+
+Een `vervoeg`-vraag heeft tekstvakjes. Elk vakje is `{ voor, juist, na }`. `juist` is één goed antwoord of een lijst met alle goede antwoorden; het eerste wordt getoond. Optioneel: `uitleg` en `hint`.
+
+```js
+{ type: "vervoeg", v: "Vul de vormen in van: to burn", uitleg: "to burn – burned/burnt – burned/burnt",
+  vakjes: [ { voor: "past simple:", juist: ["burned", "burnt"] },
+            { voor: "past participle:", juist: ["burned", "burnt"] } ] }
+```
+
+Voor een zin met een gat zet je de zin om het vakje heen: `{ voor: "She", juist: ["has lived", "'s lived"], na: "(live) here since 2020." }`. Zet elke goede vorm in `juist`, ook samentrekkingen.
+
+Het nakijken is streng: de spelling moet precies kloppen. Hoofdletters, extra spaties, het soort apostrof en een punt aan het eind tellen niet mee. Meerdere goede vormen mogen samen, gescheiden door `/`, een komma, "or" of "of" ("burnt/burned"). Alle vakjes zijn even breed, zodat de breedte het antwoord niet verraadt. Enter springt naar het volgende lege vakje en controleert pas bij het laatste. Invulvragen staan ook in de oefenmodus.
 
 ### Hoe open vragen worden nagekeken
 
@@ -138,6 +156,7 @@ Open daarna http://localhost:8000/.
 
 - **Wat er is:** statische bestanden op GitHub Pages. Er is geen server-code, geen login, en er worden geen antwoorden opgeslagen of verstuurd.
 - **Invoer:** antwoorden van leerlingen en de parameter `?code=`. De engine toont alle tekst via escaping, zodat invoer geen HTML of scripts kan toevoegen.
+- **Antwoorden bij invulvragen** worden alleen vergeleken met de goede antwoorden en altijd ge-escapet getoond. Een vakje neemt maximaal 60 tekens.
 - **Antwoorden bij sommen** worden alleen met vaste patronen als getal gelezen, nooit uitgevoerd als code Een vakje neemt maximaal 30 tekens; alles wat geen getal is, telt als fout.
 - **Figuren bij sommen** (`svg`) zet de engine zonder escaping in de pagina. De som bouwt ze zelf uit getallen en letters; er komt geen invoer van de leerling in.
 - **Vragenbestanden** zijn code. Alleen mensen met schrijfrecht op de repo kunnen ze aanpassen.

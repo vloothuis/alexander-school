@@ -44,6 +44,10 @@ Toets.start({
       { type: "volgorde", v: "Zet deze rivieren van noord naar zuid.", stappen: ["IJssel", "Rijn", "Maas"], bron: "p1",
         uitleg: "Van noord naar zuid: IJssel, Rijn, Maas." },
 
+      // Invullen: tekstvakjes met een of meer goede antwoorden. Spelling telt, hoofdletters niet.
+      { type: "vervoeg", v: "Vul de vormen in van: to bring (brengen)", uitleg: "to bring – brought – brought.",
+        vakjes: [{ voor: "past simple:", juist: "brought" }, { voor: "past participle:", juist: "brought" }] },
+
       // Label: vragen bij een genummerde figuur. De engine kiest een nummer en vraagt
       // óf "welk deel is nummer N?" óf "welk nummer is de X?". Minstens 4 labels.
       { type: "label", fig: "vierkant", wat: "hoek", bron: "p1",

@@ -65,6 +65,7 @@ body.volscherm header h1 { font-size:1rem; }
 body.volscherm header p, body.volscherm #info { display:none; }
 .vakjes label { display:inline-block; margin:4px 14px 4px 0; font-size:1.05rem; }
 .vakjes input { font:inherit; width:6.5em; padding:5px 8px; border:1px solid #bbb; border-radius:7px; }
+.vakjes input.tekst { width:12em; max-width:100%; }
 .vraagknop { margin-top:10px; }
 select.mis, input.mis, .tl-item.mis { border:2px solid var(--fout); background:#ffebee; }
 select.raak, input.raak, .tl-item.raak { border:2px solid var(--goed); background:#e8f5e9; }
