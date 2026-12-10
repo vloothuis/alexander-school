@@ -81,6 +81,19 @@ const Toets = (() => {
     return uit || { ok: false };
   }
 
+  /* ---------- invulvragen (vervoeg): letterlijk vergelijken ---------- */
+  // Hoofdletters, dubbele spaties, soorten apostrof en een punt aan het eind tellen niet mee. Spelling wel.
+  const vormKaal = s => String(s).normalize("NFC").toLowerCase().replace(/[\u2018\u2019`\u00b4\u2032]/g, "'")
+    .replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "").trim();
+  // Goed als het antwoord één goede vorm is, of meerdere goede vormen met / , "or" of "of" ertussen ("burned/burnt").
+  function vormGoed(k, waarde) {
+    const goed = new Set(k.juist.map(vormKaal)), w = vormKaal(waarde);
+    if (!w) return false;
+    if (goed.has(w)) return true;
+    const delen = w.split(/\s*(?:\/|,|\bor\b|\bof\b)\s*/).filter(Boolean);
+    return delen.length > 1 && delen.every(d => goed.has(d));
+  }
+
   function zaai(a) { // mulberry32: kleine voorspelbare toevalsgenerator
     return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
@@ -101,7 +114,7 @@ const Toets = (() => {
   /* ---------- controle van het vragenbestand ---------- */
   const VERPLICHT = {
     mc: ["v", "juist", "fout", "uitleg"], open: ["v", "groepen", "model"], koppel: ["v", "paren", "uitleg"],
-    volgorde: ["v", "stappen", "uitleg"], label: ["fig", "labels"], som: ["maak"]
+    volgorde: ["v", "stappen", "uitleg"], label: ["fig", "labels"], som: ["maak"], vervoeg: ["v", "vakjes"]
   };
   // Een som is een functie die getallen kiest. We proberen hem een paar keer, zodat fouten direct opvallen.
   function controleerSom(q, waar, fouten) {
@@ -118,6 +131,16 @@ const Toets = (() => {
     } catch (e) { fouten.push(`${waar}: som gaat mis: ${e.message}`); }
     rng = oud; oefenModus = oudModus;
   }
+  // Elk vakje van een invulvraag heeft minstens één goed antwoord van redelijke lengte.
+  function controleerVervoeg(q, waar, fouten) {
+    if (!Array.isArray(q.vakjes) || !q.vakjes.length) return fouten.push(`${waar}: vakjes ontbreken`);
+    q.vakjes.forEach((k, i) => {
+      const juist = [].concat(k.juist ?? []), kaal = juist.map(vormKaal);
+      if (!kaal.length || kaal.some(j => !j)) fouten.push(`${waar}: vakje ${i + 1} heeft geen goed antwoord`);
+      if (kaal.some(j => j.length > 60)) fouten.push(`${waar}: vakje ${i + 1} heeft een antwoord van meer dan 60 tekens`);
+      if (new Set(kaal).size < kaal.length) fouten.push(`${waar}: vakje ${i + 1} heeft een dubbel antwoord`);
+    });
+  }
   function controleer() {
     const fouten = [];
     if (!def.titel) fouten.push("titel ontbreekt");
@@ -131,6 +154,7 @@ const Toets = (() => {
           if (!VERPLICHT[q.type]) { fouten.push(`${waar}: onbekend type "${q.type}"`); return; }
           VERPLICHT[q.type].forEach(k => { if (q[k] == null) fouten.push(`${waar}: "${k}" ontbreekt`); });
           if (q.type === "som" && typeof q.maak === "function") controleerSom(q, waar, fouten);
+          if (q.type === "vervoeg") controleerVervoeg(q, waar, fouten);
           if (q.fig && !figuren[q.fig]) fouten.push(`${waar}: figuur "${q.fig}" bestaat niet`);
           if (q.type === "mc" && q.fout && q.fout.length < 1) fouten.push(`${waar}: minstens één fout antwoord nodig`);
           if (q.spelling != null && !SPELLING.includes(q.spelling)) fouten.push(`${waar}: spelling moet tolerant, precies of streng zijn`);
@@ -184,6 +208,7 @@ const Toets = (() => {
       return { ...q, paren, keuzes };
     }
     if (q.type === "volgorde") return { ...q, getoond: schud(q.stappen) };
+    if (q.type === "vervoeg") return { ...q, vakjes: q.vakjes.map(k => ({ ...k, juist: [].concat(k.juist) })) };
     if (q.type === "som") {
       const r = q.maak({ getal: (a, b) => a + Math.floor(rng() * (b - a + 1)), kies, schud, oefen: oefenModus });
       if (r.type === "mc") {
@@ -197,7 +222,7 @@ const Toets = (() => {
   }
 
   /* ---------- tonen ---------- */
-  const TYPENAAM = { som: "bereken", mc: "meerkeuze", open: "open vraag – gebruik vaktermen", koppel: "koppelen", volgorde: "volgorde" };
+  const TYPENAAM = { som: "bereken", mc: "meerkeuze", open: "open vraag – gebruik vaktermen", koppel: "koppelen", volgorde: "volgorde", vervoeg: "invullen – spelling telt" };
   // In sommen mag x_top: na het escapen wordt _woord een subscript.
   const wis = s => esc(s).replace(/_([a-z]+)/gi, "<sub>$1</sub>");
   const toonGetal = x => String(Math.round(x * 1e6) / 1e6).replace(".", ",").replace("-", "−");
@@ -214,6 +239,9 @@ const Toets = (() => {
     if (q.type === "som") return `<div class="vakjes">` + q.vakjes.map((k, i) =>
       `<label>${wis(k.voor || "")} <input type="text" autocomplete="off" maxlength="30" name="${id}_${i}" size="7"> ${wis(k.na || "")}</label>`).join("") +
       `</div>` + (q.hint ? `<div class="hint">${wis(q.hint)}</div>` : `<div class="hint">Een komma of een breuk zoals 5/2 mag ook.</div>`);
+    if (q.type === "vervoeg") return `<div class="vakjes">` + q.vakjes.map((k, i) =>
+      `<label>${esc(k.voor || "")} <input type="text" class="tekst" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="60" name="${id}_${i}"> ${esc(k.na || "")}</label>`).join("") +
+      `</div><div class="hint">${esc(q.hint || "Hoofdletters tellen niet, spelling wel.")}</div>`;
     if (q.type === "mc") return `<div class="opties">` + q.opties.map(o =>
       `<label><input type="radio" name="${id}" value="${esc(o)}">${esc(o)}</label>`).join("") + `</div>`;
     if (q.type === "open") return `<textarea name="${id}" maxlength="2000" placeholder="Typ hier je antwoord in hele zinnen…"></textarea>`;
@@ -316,6 +344,15 @@ const Toets = (() => {
         res.map(r => `<li class="${r.ok ? "ok" : "nok"}">${r.ok ? "✔" : "✘"} ${wis(r.k.voor || "")} <strong>${esc(r.k.toon ?? toonGetal(r.k.juist))}</strong> ${wis(r.k.na || "")}` +
           (r.ok ? "" : ` <em>(jij: ${esc(r.tekst.trim() || "niets")})</em>`) + `</li>`).join("") + `</ul>`;
     }
+    if (q.type === "vervoeg") {
+      const res = q.vakjes.map((k, i) => { const tekst = $(`input[name="${id}_${i}"]`, el).value; return { k, tekst, ok: vormGoed(k, tekst) }; });
+      const n = res.filter(r => r.ok).length;
+      score = n / res.length;
+      html = `<div class="kop ${score === 1 ? "ok" : "nok"}">${score === 1 ? "✔ Goed!" : res.length > 1 ? `${n} van ${res.length} goed` : "✘ Fout."}</div><ul>` +
+        res.map(r => `<li class="${r.ok ? "ok" : "nok"}">${r.ok ? "✔" : "✘"} ${esc(r.k.voor || "")} <strong>${esc(r.k.juist.join(" / "))}</strong> ${esc(r.k.na || "")}` +
+          (r.ok ? "" : ` <em>(jij: ${esc(r.tekst.trim() || "niets")})</em>`) + `</li>`).join("") + `</ul>` +
+        (q.uitleg ? `<div><strong>Uitleg:</strong> ${esc(q.uitleg)}</div>` : "");
+    }
     if (q.uitwerking) html += `<div class="uitwerking"><strong>Uitwerking:</strong><br>${q.uitwerking.map(wis).join("<br>")}</div>`;
     if (q.bron) html += `<div class="bron">📖 Hier vind je de uitleg: ${esc(bronTekst(q.bron))}</div>`;
     $(".fb", el).innerHTML = `<div class="feedback ${score === 1 ? "goed" : score === 0 ? "fout" : "half"}">${html}</div>`;
@@ -338,7 +375,7 @@ const Toets = (() => {
     if ($(".tijdlijn", el)) return !$(".tl-pool .tl-item", el);
     if (q.type === "mc") return !!$(`input[name="${id}"]:checked`, el);
     if (q.type === "open") return $("textarea", el).value.trim() !== "";
-    if (q.type === "som") return [...el.querySelectorAll("input")].every(i => i.value.trim());
+    if (q.type === "som" || q.type === "vervoeg") return [...el.querySelectorAll("input")].every(i => i.value.trim());
     return [...el.querySelectorAll("select")].every(s => s.value);
   }
 
@@ -354,6 +391,7 @@ const Toets = (() => {
     let delen = [];
     if (q.type === "koppel") delen = q.paren.map((p, i) => { const s = $(`select[name="${id}_${i}"]`, el); return { el: s, ok: s.value === p[1] }; });
     if (q.type === "som") delen = q.vakjes.map((k, i) => { const s = $(`input[name="${id}_${i}"]`, el); return { el: s, ok: Math.abs(leesGetal(s.value) - k.juist) <= (k.marge ?? 1e-6) }; });
+    if (q.type === "vervoeg") delen = q.vakjes.map((k, i) => { const s = $(`input[name="${id}_${i}"]`, el); return { el: s, ok: vormGoed(k, s.value) }; });
     if (q.type === "volgorde") {
       if ($(".tijdlijn", el)) delen = [...el.querySelectorAll(".tl-rij .tl-item")].map((b, i) => ({ el: b, ok: q.stappen.indexOf(b.dataset.stap) === i, los: true }))
         .concat([...el.querySelectorAll(".tl-pool .tl-item")].map(b => ({ el: b, ok: false, los: true })));
@@ -415,7 +453,7 @@ const Toets = (() => {
     const inEen = actief.filter(a => a.eerste === 1).length;
     const herkanst = actief.filter(a => a.pogingen && a.score === 1).length;
     $("#uitslag").innerHTML = `<div class="score">${pct}% · cijfer ${cijfer(totaal)}</div>
-      <div>${komma(totaal)} van ${n} punten. Open, koppel- en volgordevragen tellen per onderdeel.</div>
+      <div>${komma(totaal)} van ${n} punten. Open, koppel-, volgorde- en invulvragen tellen per onderdeel.</div>
       <div><strong>In één keer goed: ${inEen} van ${n} vragen.</strong> Met alleen je eerste pogingen was je cijfer ${cijfer(eerste)}.</div>
       ${herkanst ? `<div>Bij de tweede poging goed: ${herkanst} ${herkanst === 1 ? "vraag" : "vragen"}. Wat je pas bij de tweede poging goed had, telt voor de helft.</div>` : ""}
       <ul>${def.secties.filter(s => per[s.id]).map(s => {
@@ -695,6 +733,12 @@ const Toets = (() => {
       if (!v || !t.matches("input, textarea, select")) return;
       if (t.tagName === "TEXTAREA" && !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
+      // Bij vragen met meerdere vakjes gaat Enter eerst naar het volgende lege vakje.
+      if (t.closest(".vakjes")) {
+        const vakjes = [...v.querySelectorAll(".vakjes input:not(:disabled)")];
+        const leeg = vakjes.slice(vakjes.indexOf(t) + 1).find(x => !x.value.trim());
+        if (leeg) return leeg.focus();
+      }
       if (oefen) { if (!$("#controleer").classList.contains("verborgen")) $("#controleer").click(); }
       else { const k = $(".vraagknop", v); if (k && !k.disabled) k.click(); }
     });
