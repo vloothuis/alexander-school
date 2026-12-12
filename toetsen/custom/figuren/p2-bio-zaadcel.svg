@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 130" width="420" role="img" aria-label="Tekening van een zaadcel">
+      <path d="M95 65 C130 40 150 90 185 65 S240 40 270 65 S320 90 345 60" stroke="#3a8f8f" stroke-width="4" fill="none"/>
+      <ellipse cx="65" cy="65" rx="32" ry="20" fill="#7cc4c4"/>
+      <ellipse cx="62" cy="65" rx="17" ry="11" fill="#1f5f7a"/>
+      <line x1="40" y1="60" x2="25" y2="20" stroke="#222" stroke-width="1.2"/>
+      <circle cx="40" cy="60" r="2.5" fill="#222"/>
+      <circle cx="25" cy="20" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="25" y="24.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">1</text>
+      <line x1="62" y1="68" x2="100" y2="112" stroke="#222" stroke-width="1.2"/>
+      <circle cx="62" cy="68" r="2.5" fill="#222"/>
+      <circle cx="100" cy="112" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="100" y="116.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">2</text>
+      <line x1="220" y1="58" x2="220" y2="18" stroke="#222" stroke-width="1.2"/>
+      <circle cx="220" cy="58" r="2.5" fill="#222"/>
+      <circle cx="220" cy="18" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="220" y="22.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">3</text>
+    </svg>

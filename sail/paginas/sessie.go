@@ -1,0 +1,230 @@
+package paginas
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/vloothuis-lieuwes/halyard-components/go/vocab"
+	halyard "github.com/vloothuis-lieuwes/halyard/go"
+	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
+
+	"github.com/vloothuis/alexander-school/sail/sessie"
+	"github.com/vloothuis/alexander-school/sail/toets"
+)
+
+// sessiePagina bouwt de pagina van een sessie. Aanroepen met s.Mu.
+func sessiePagina(s *sessie.Sessie, t *toets.Toets, path string, caps manifest.Caps) *halyard.Page {
+	b := nieuw(caps, path, t.Titel, strconv.Itoa(s.Versie+1))
+	switch s.Modus {
+	case sessie.ModusOefen:
+		oefenPagina(b, s, t)
+	case sessie.ModusKaarten:
+		kaartPagina(b, s, t)
+	default:
+		toetsPagina(b, s, t)
+	}
+	if len(s.Meldingen) > 0 {
+		b.tekst("meldingen", "Niet alle vragen werken", md(strings.Join(s.Meldingen, "; ")),
+			"Deze vragen konden niet gemaakt worden: "+strings.Join(s.Meldingen, "; "), "warning")
+	}
+	b.actie(open("stop", "Stoppen", "/toets/"+t.ID, ""))
+	return b.p
+}
+
+func info(b *pagina, s *sessie.Sessie, t *toets.Toets) {
+	link := deelLink(s, t)
+	b.tekst("info", fmt.Sprintf("Toetscode %d", s.Code),
+		"Probleem met een vraag? Geef je docent deze link. Wie hem opent, kan precies dezelfde toets starten:  \n`"+link+"`",
+		"Probleem met een vraag? Geef je docent deze link: "+link, "")
+}
+
+func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
+	info(b, s, t)
+	if s.Nagekeken {
+		uitslag(b, s, t)
+	}
+	nr := 0
+	for _, o := range t.Onderdelen {
+		start, eind := "", ""
+		b.ouder = "deel:" + o.Sleutel
+		for i, v := range s.Vragen {
+			if v.Item.Sectie != o.Sleutel {
+				continue
+			}
+			nr = i + 1
+			sleutel := "q" + strconv.Itoa(nr)
+			if start == "" {
+				start = sleutel
+			}
+			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID}, t.BronTekst)
+			eind = b.p.Blocks[len(b.p.Blocks)-1].ID
+		}
+		b.ouder = ""
+		if start != "" {
+			b.sectie("deel:"+o.Sleutel, o.Titel, start, eind)
+		}
+	}
+	if !s.Nagekeken {
+		b.actie(halyard.Action{ID: "nakijken", Kind: halyard.KindSubmit, Label: "Nakijken", Weight: "main", Scope: paginaScope(),
+			Confirm: nakijkVraag(s)})
+		return
+	}
+	for _, v := range s.Vragen {
+		if v.Score < 1 {
+			b.actie(submit("foutOpnieuw", "Alleen foute vragen opnieuw", ""))
+			break
+		}
+	}
+	b.actie(open("nieuw", "Nieuwe toets", "/toets/"+t.ID, "main"))
+}
+
+// nakijkVraag waarschuwt voor vragen zonder antwoord.
+func nakijkVraag(s *sessie.Sessie) string {
+	leeg := 0
+	for _, v := range s.Vragen {
+		if !v.Klaar && !v.Item.Q.Volledig(v.Antwoord) {
+			leeg++
+		}
+	}
+	if leeg == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Je hebt %s nog niet (helemaal) beantwoord. Toch nakijken?", meervoud(leeg, "vraag", "vragen"))
+}
+
+func uitslag(b *pagina, s *sessie.Sessie, t *toets.Toets) {
+	n := len(s.Vragen)
+	var totaal, eerste float64
+	inEen, herkanst := 0, 0
+	type deel struct {
+		s float64
+		n int
+	}
+	per := map[string]*deel{}
+	for _, v := range s.Vragen {
+		totaal += v.Punten
+		eerste += v.Eerste
+		if v.Eerste == 1 {
+			inEen++
+		}
+		if v.Pogingen > 0 && v.Score == 1 {
+			herkanst++
+		}
+		d := per[v.Item.Sectie]
+		if d == nil {
+			d = &deel{}
+			per[v.Item.Sectie] = d
+		}
+		d.s += v.Punten
+		d.n++
+	}
+	pct := int(totaal/float64(n)*100 + 0.5)
+	kop := fmt.Sprintf("%d%% · cijfer %s", pct, toets.Cijfer(totaal, n))
+	r := []string{
+		fmt.Sprintf("%s van %d punten. Open, koppel-, volgorde- en invulvragen tellen per onderdeel.", toets.Komma(totaal), n),
+		fmt.Sprintf("**In één keer goed: %d van %d vragen.** Met alleen je eerste pogingen was je cijfer %s.", inEen, n, toets.Cijfer(eerste, n)),
+	}
+	if herkanst > 0 {
+		r = append(r, fmt.Sprintf("Bij de tweede poging goed: %s. Wat je pas bij de tweede poging goed had, telt voor de helft.", meervoud(herkanst, "vraag", "vragen")))
+	}
+	var lijst []string
+	for _, o := range t.Onderdelen {
+		d := per[o.Sleutel]
+		if d == nil {
+			continue
+		}
+		p := int(d.s/float64(d.n)*100 + 0.5)
+		regel := fmt.Sprintf("- %s %s: %d%%", map[bool]string{true: "✔", false: "✘"}[p >= 70], md(o.Titel), p)
+		if p < 70 {
+			regel += " – lees dit deel nog eens door"
+		}
+		lijst = append(lijst, regel)
+	}
+	r = append(r, strings.Join(lijst, "\n"), "Hieronder staat de uitleg bij elke vraag.")
+	toon := "success"
+	if pct < 55 {
+		toon = "warning"
+	}
+	b.tekst("uitslag", kop, strings.Join(r, "\n\n"), kop+". "+fmt.Sprintf("In één keer goed: %d van %d.", inEen, n), toon)
+}
+
+func oefenPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
+	o := s.Oefen
+	if o.I >= len(o.Rij) {
+		r := []string{fmt.Sprintf("**%d van de %d vragen had je in één keer goed.**", o.InEen, o.Uniek)}
+		if o.Tweede > 0 {
+			r = append(r, fmt.Sprintf("%s je goed bij de tweede poging.", meervoud(o.Tweede, "vraag had", "vragen had")))
+		}
+		r = append(r, "Kies \"Stoppen\" om terug te gaan naar het startscherm. Daar kun je opnieuw oefenen, of de toets of flashcards kiezen.")
+		b.tekst("klaar", "Klaar!", strings.Join(r, "\n\n"), fmt.Sprintf("Klaar! %d van de %d vragen in één keer goed.", o.InEen, o.Uniek), "success")
+		return
+	}
+	v := o.Rij[o.I]
+	tel := fmt.Sprintf("Vraag %d van %d · %d in één keer goed", o.I+1, len(o.Rij), o.InEen)
+	if v.Item.Herhaal > 0 {
+		tel += " · **herhaling**"
+	}
+	b.tekst("voortgang", "Voortgang", tel, strings.ReplaceAll(tel, "**", ""), "")
+	sleutel := "q" + strconv.Itoa(o.I+1)
+	b.vraag(v, vraagOpties{sleutel: sleutel, nr: o.I + 1, sid: s.ID}, t.BronTekst)
+	if v.Klaar {
+		if v.Score < 1 && v.Item.Herhaal < 2 {
+			b.tekst("terug", "Herhaling", "*Deze vraag komt later in deze ronde nog een keer terug.*", "Deze vraag komt later in deze ronde nog een keer terug.", "")
+		}
+		b.actie(submit("volgende", "Volgende →", "main"))
+	}
+}
+
+func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
+	k := s.Kaart
+	b.tekst("stand", "Voortgang", fmt.Sprintf("Nog %d kaarten in deze ronde · %d van %d begrippen goed gekend", len(k.Stapel), k.Gekend(), len(k.Alle)),
+		fmt.Sprintf("Nog %d kaarten in deze ronde, %d van %d begrippen goed gekend.", len(k.Stapel), k.Gekend(), len(k.Alle)), "")
+	switch {
+	case len(k.Alle) == 0:
+		b.tekst("kaart", "Geen kaarten", "Voor deze onderdelen zijn nog geen flashcards.", "Voor deze onderdelen zijn nog geen flashcards.", "")
+	case len(k.Stapel) == 0:
+		b.tekst("kaart", "Ronde klaar!", fmt.Sprintf("Je hebt %d kaarten bekeken.", k.Gedaan), fmt.Sprintf("Ronde klaar! Je hebt %d kaarten bekeken.", k.Gedaan), "success")
+		b.actie(submit("ronde", "Nog een ronde", "main"))
+	default:
+		bg := k.Alle[k.Stapel[0]]
+		voor, achter := bg.Term, bg.Uitleg
+		vraag := "Bedenk eerst zelf wat dit betekent. Draai dan de kaart om."
+		if k.Andersom {
+			voor, achter = achter, voor
+			vraag = "Bedenk eerst zelf welk begrip dit is. Draai dan de kaart om."
+		}
+		achterMd := md(achter)
+		if bg.Bron != "" {
+			achterMd += "\n\n📖 " + md(t.BronTekst(bg.Bron))
+		}
+		label := fmt.Sprintf("Kaart %d van %d", k.Gedaan+1, k.Gedaan+len(k.Stapel))
+		if b.caps.Has(vocab.TypeFlashcardV1) {
+			props := halyard.Props{"front": md(voor), "back": achterMd, "hint": vraag}
+			if bg.Figuur != "" {
+				props["image"], props["alt"] = "/figuren/"+bg.Figuur+".svg", "Figuur bij "+bg.Term
+			}
+			b.blok(halyard.Block{ID: "kaart", Type: vocab.TypeFlashcardV1, Label: label, Props: props, Class: "kaart"})
+		} else {
+			// Zonder flashcard: de voorkant en de achterkant als tekst. De
+			// knoppen staan bij de voorkant, dus die krijgt de class.
+			b.tekst("kaart", label, "**"+md(voor)+"**\n\n"+md(vraag), voor, "")
+			b.p.Blocks[len(b.p.Blocks)-1].Class = "kaart"
+			b.tekst("achter", "Achterkant", achterMd, achter, "")
+		}
+		if b.p.Classes == nil {
+			b.p.Classes = map[string]halyard.Class{}
+		}
+		b.p.Classes["kaart"] = halyard.Class{Actions: []string{"niet", "wist"}}
+		scope := blokScope("kaart")
+		b.actie(halyard.Action{ID: "niet", Kind: halyard.KindSubmit, Label: "✘ Nog niet", Scope: scope, Key: "n"})
+		b.actie(halyard.Action{ID: "wist", Kind: halyard.KindSubmit, Label: "✔ Wist ik", Weight: "main", Scope: scope, Key: "w"})
+	}
+	label := "Andersom: eerst de uitleg"
+	if k.Andersom {
+		label = "Gewoon: eerst het begrip"
+	}
+	b.actie(submit("andersom", label, ""))
+	b.actie(halyard.Action{ID: "wis", Kind: halyard.KindSubmit, Label: "Wis voortgang", Scope: paginaScope(),
+		Confirm: "Alle voortgang van de flashcards wissen?"})
+}

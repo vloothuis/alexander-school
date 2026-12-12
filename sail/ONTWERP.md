@@ -1,0 +1,250 @@
+# Oefentoetsen op rela en Halyard: ontwerp
+
+Dit document beschrijft een tweede versie van de oefentoetsen. De vragen
+staan in een rela-project. Een Go-server bouwt de pagina's als
+Halyard-pagina's. De webclient van Halyard tekent ze. De statische versie in
+de hoofdmap blijft bestaan en werkt zoals nu.
+
+## 1. Afweging: rela-sail als basis of een eigen app
+
+rela-sail is een algemene web-UI voor rela. Hij maakt van elk rela-project
+lijsten, kanbans, formulieren en dashboards, op basis van `data-entry.yaml`.
+
+Wat rela-sail niet kan:
+
+- **Geen eigen paginatypen.** De routes staan vast in
+  `internal/halyardui/pages`. Alles zit onder `internal/`, dus een andere Go-module
+  kan er niets van importeren of aan toevoegen. Een toetspagina met
+  nakijken, twee pogingen, oefenrondes en flashcards past niet in een
+  lijst-, formulier- of dashboardpagina.
+- **Geen anonieme leerling.** Met een `acl.yaml` eist rela een ingelogde
+  gebruiker. Zonder `acl.yaml` mag iedereen alles lezen en schrijven.
+  Leerlingen hebben geen account, en dat moet zo blijven.
+- **Antwoorden in de pagina.** rela-sail toont entiteiten zoals ze zijn.
+  Een vraag met het goede antwoord zou het antwoord aan de leerling laten
+  zien.
+
+Wat rela-sail wel goed doet: het beheer van de vragen. Een docent kan met
+rela-sail vragen, onderdelen en begrippen bekijken en aanpassen. Daarvoor is
+alleen een `data-entry.yaml` in het rela-project nodig.
+
+**Keuze:** geen fork van rela-sail. We bouwen een eigen, kleine app die
+dezelfde bouwstenen gebruikt:
+
+- `pkg/relaserver` en `pkg/uihost` van rela, op dezelfde manier als
+  rela-sail (DEC-QN21QLD): de app is een `uihost.UI` binnen `rela-server`.
+- `halyard/go/server` voor het protocol.
+- De Lit-client van Halyard met de renderers van halyard-components.
+
+rela-sail blijft ongewijzigd en dient als beheer-UI voor docenten, met de
+`data-entry.yaml` van dit project. Een fork zou alle CRUD-pagina's meenemen
+die de leerling niet nodig heeft, en zou achter gaan lopen op rela-sail.
+
+## 2. Onderdelen
+
+| Map | Inhoud |
+|---|---|
+| `toetsen/` | Het rela-project: `schema.yaml`, `data-entry.yaml` (voor rela-sail), de entiteiten en relaties, en `custom/` met figuren en sommen-scripts. |
+| `sail/` | De Go-module `oefentoets`: de server, het nakijken, de sessies en de webclient. |
+| `sail/omzetten/` | Een Node-script dat de bestaande `vragen.js`-bestanden omzet naar het rela-project. |
+
+In halyard-components komen twee nieuwe onderdelen (zie 5).
+
+## 3. Datamodel in rela
+
+| Type | Belangrijkste velden | Relaties |
+|---|---|---|
+| `toets` | titel, ondertitel, kleur, spelling, periode, `bronnen` (rows: sleutel, tekst), `script` (naam van een sommen-script) | |
+| `onderdeel` | titel, sleutel, volgorde | `in_toets` naar toets |
+| `vraag` | soort (mc, open, koppel, volgorde, vervoeg, label, som), onderwerp, volgorde, tekst, en per soort de velden hieronder | `in_onderdeel` naar onderdeel |
+| `begrip` | term, uitleg, figuur, bron | `begrip_van` naar toets, optioneel `bij_onderdeel` naar onderdeel |
+
+Velden per soort vraag:
+
+- `mc`: `juist`, `fout` (lijst), `aantal`, `uitleg`.
+- `open`: `groepen` (rows: naam, woorden gescheiden door `|`, spelling), `model`.
+  Een woord mag geen `|` bevatten. Een woordgrens (de spatie aan het begin
+  of eind, zie de README) schrijf je als `_`: `_voor de_`. Zo gaat hij niet
+  verloren als een formulier spaties weghaalt.
+- `koppel`: `paren` (rows: links, rechts), `aantal`, `uitleg`.
+- `volgorde`: `stappen` (lijst, in de goede volgorde), `uitleg`.
+- `vervoeg`: `vakjes` (rows: voor, juist gescheiden door `|`, na), `uitleg`, `hint`.
+- `label`: `figuur`, `labels` (rows: nummer, naam, uitleg), `wat`, `vraagnummers`.
+- `som`: `generator`: de naam van een som in het sommen-script van de toets.
+
+Vragen met hetzelfde `onderwerp` binnen een onderdeel zijn varianten van
+één onderwerp. Zonder `onderwerp` is een vraag een eigen onderwerp. De
+server sorteert op onderdeel.volgorde, vraag.volgorde en dan id, zodat een
+toetscode dezelfde toets blijft geven. De ids zelf zijn willekeurig. De
+server meldt bij het laden een onderwerp met maar één vraag als dat
+onderwerp in een ander onderdeel ook voorkomt (waarschijnlijk een tikfout).
+
+**Figuren** zijn SVG-bestanden in `toetsen/custom/figuren/`. Het
+omzetscript tekent de figuur-functies van nu één keer naar een bestand.
+
+**Sommen** blijven JavaScript. Een som kiest getallen en bouwt tekst en een
+figuur; dat is code, geen gegevens. Het sommen-script staat in
+`toetsen/custom/sommen/`. Het bevat de hulpfuncties (nu `hulp.js`) en
+registreert elke som onder een naam. De server voert het uit met
+[goja](https://github.com/dop251/goja), een JavaScript-interpreter in Go,
+zonder toegang tot bestanden of netwerk. Zo hoeft geen enkele som
+herschreven te worden.
+
+- De server compileert elk script één keer, bij het laden. Dan draait hij
+  ook elke som 40 keer, zoals `toets.js` doet. Een som met een fout wordt
+  bij het laden gemeld en niet gebruikt.
+- `h.getal`, `h.kies` en `h.schud` komen uit Go en gebruiken de
+  toevalsgenerator van de sessie. `Math.random` gebruikt dezelfde
+  generator; `Date` bestaat niet.
+- Eén som mag hoogstens 200 ms duren. Er draaien hoogstens 4 sommen
+  tegelijk.
+
+## 4. De app
+
+### Pagina's
+
+| Pad | Inhoud |
+|---|---|
+| `/` | Alle toetsen, per periode. |
+| `/toets/{id}` | Startscherm: modus, onderdelen, aantal, toetscode. Leest `?code=&delen=&max=&modus=` uit een gedeelde link en vult het formulier daarmee. |
+| `/sessie/{sid}` | De toets (alle vragen), de oefenvraag van nu, of de flashcard van nu. |
+| `/sessie/{sid}/uitslag` | Het cijfer en de score per onderdeel. |
+
+### Sessies
+
+Een sessie is één toets, oefenronde of flashcardronde van één leerling. De
+server bewaart hem in het geheugen. Een sessie bevat de vragen zoals ze
+getoond worden: de tekst, de geschudde opties, de getallen van de sommen
+en de goede antwoorden. Geen verwijzingen naar rela. Past een docent een
+vraag aan tijdens een toets, dan verandert er niets voor de leerling. Verder
+bevat een sessie de antwoorden, het aantal pogingen en de bakjes van de
+flashcards. Het sessie-id is 128 bits uit `crypto/rand`.
+
+Elke sessie heeft een slot (mutex). Een poging telt alleen als de teller
+nog klopt, dus een dubbele klik of twee tabbladen geven geen derde poging.
+
+Het sessie-id staat in het pad. Wie dat pad heeft, kan verder in die
+sessie. Daarom toont de sessiepagina de link naar het startscherm met de
+toetscode (`/toets/{id}?code=…`) als de link om te delen, niet het
+sessiepad.
+
+De samenstelling hangt af van de toetscode, net als nu. Dezelfde code en
+keuzes geven dezelfde toets. De schudlogica is een port van `toets.js` naar
+Go, met dezelfde toevalsgenerator (mulberry32). Een code geeft daardoor niet
+noodzakelijk exact dezelfde vragen als in de statische versie: de volgorde
+waarin rela de vragen teruggeeft, kan anders zijn. Binnen deze versie is het
+wel reproduceerbaar: de server sorteert de vragen op id.
+
+### Nakijken
+
+Het nakijken gebeurt op de server, met een port van `toets.js` naar Go:
+tolerant zoeken bij open vragen, de spellingniveaus, invulvragen, getallen
+lezen bij sommen, en de twee pogingen. De tests nemen de gevallen over
+uit de README.
+
+Per vraag is er een Halyard-formulier met twee acties:
+
+- een autosave-actie (`commit: change`). Die bewaart elk antwoord in de
+  sessie zodra de leerling een vakje verlaat. Zo telt "Nakijken" ook de
+  antwoorden die niet gecontroleerd zijn; Halyard stuurt waarden immers
+  alleen mee met het eigen formulier;
+- de knop "Controleer".
+
+De server kijkt na wat in de sessie staat, nooit een waarde van een
+alleen-lezen vakje uit het verzoek. Hij stuurt antwoorden altijd terug als
+`value`, zodat een vakje na het controleren niet leeg is. Na de laatste
+poging verdwijnen de acties; een late klik krijgt `unknown_action`.
+
+De server antwoordt met de pagina waarin die vraag is bijgewerkt:
+
+- eerste poging niet goed: foute vakjes krijgen `tone: danger` en een
+  hulptekst "niet goed"; goede vakjes worden alleen-lezen;
+- tweede poging of goed: het juiste antwoord, de uitleg en de bron.
+
+Een decoratie mag een client negeren. Daarom staat goed of fout ook altijd
+als tekst in de feedback.
+
+## 5. Nieuwe onderdelen in halyard-components
+
+Bestaande onderdelen dekken het meeste: meerkeuze en koppelen met
+`choice`, open vragen met `longtext`, invulvragen en sommen met `text`,
+feedback met `text@1` en `tone@1`, figuren als Markdown-plaatje.
+
+Twee dingen ontbreken:
+
+1. **Invoertype `halyard-components.order`**: zet keuzes in volgorde. Dit
+   is de tijdlijn uit de oefenmodus: tik de stappen aan in de goede
+   volgorde. Het gebruikt `choices` voor de stappen. De waarde is één
+   typbare tekst: de waarden van de keuzes in de gekozen volgorde,
+   gescheiden door komma's (`c,a,b`). Een client zonder dit invoertype
+   toont een tekstvak. Daarom zet de server de genummerde stappen ook in
+   `help`, zodat de leerling ze kan typen. De server weigert een waarde
+   die geen volgorde van alle keuzes is (dubbel, onbekend) met `invalid`.
+   In de toetsmodus gebruikt de app geen `order`, maar per stap een
+   `choice` met het nummer, zoals nu.
+2. **Blok `flashcard@1`**: een kaart met een voorkant en een achterkant
+   (Markdown), en optioneel een plaatje op de achterkant. Omdraaien gebeurt
+   in de client, zonder verzoek aan de server. "Wist ik" en "Nog niet" zijn
+   gewone acties op het blok. Een plaatje volgt de regels van `thumb@1`:
+   alleen een pad op de server. Terugval: `halyard.entry@1` met de
+   voorkant als label en de achterkant als veld. Een client zonder dit
+   blok toont de achterkant dus direct; dat is acceptabel voor oefenen.
+
+De review stelde voor om de flashcard te maken met een ingeklapte
+`group@1`. Dat kan, maar dan ontbreken het omdraaien als één kaart, de
+toetsen (spatie draait om) en "Wist ik"/"Nog niet" pas na het omdraaien.
+Daarom wel een eigen blok.
+
+Elk onderdeel krijgt een manifest, een stuk in `spec/vocabulary.md`, een
+fixture met terugval, een Lit-renderer en tests. Een TUI- of
+SwiftUI-renderer is niet verplicht: die clients krijgen de terugval.
+
+## 6. Dreigingsmodel
+
+**Wat er is.** Een Go-server (rela-server met deze UI) die een rela-project
+leest. Hij draait altijd achter een reverse proxy:
+
+- de server luistert op `127.0.0.1`, met `-read-only` en
+  `-allowed-origin` voor het publieke adres;
+- de proxy laat van `/api/` alleen `/api/halyard/` door, zodat de
+  rest van de rela-API dicht blijft; andere paden zijn de webclient;
+- de proxy heeft een limiet per IP-adres en logt geen querystrings;
+- de app stuurt `Referrer-Policy: same-origin`.
+
+Buiten loopback weigert rela verzoeken aan `/api/halyard/` zonder
+`Origin`. Alleen de webclient werkt dus; de TUI- en Swift-clients niet. Leerlingen gebruiken hem zonder account. Docenten beheren de vragen
+in git of met rela-sail op hun eigen computer.
+
+**Bezittingen.** De vragen en antwoorden (niet geheim, wel liever niet
+direct zichtbaar), de beschikbaarheid van de server, de integriteit van het
+rela-project.
+
+| Dreiging | Maatregel |
+|---|---|
+| Een leerling past vragen aan via `/api/v1`. | De server draait met `-read-only`. rela weigert dan elke schrijfactie. De app schrijft zelf nooit naar rela. |
+| Een leerling leest de antwoorden via `/api/v1`. | De proxy laat `/api/v1` niet door. De Halyard-pagina's bevatten het goede antwoord pas na de laatste poging. Wie de repo leest, ziet de antwoorden wel; het is een oefentoets. |
+| Veel sessies maken om het geheugen te vullen. | Hoogstens 5000 sessies en 64 MB aan antwoorden. Is het vol, dan weigert de server een nieuwe sessie; lopende sessies blijven. Een sessie verloopt na 4 uur zonder gebruik. De proxy begrenst per IP-adres. |
+| Veel sessies starten om de CPU te belasten met sommen. | Scripts zijn vooraf gecompileerd; hoogstens 4 sommen tegelijk, 200 ms per som. |
+| Een poging te veel door gelijktijdige verzoeken. | Een slot per sessie; de teller wordt onder het slot gecontroleerd. |
+| Een leerling past een alleen-lezen waarde aan in het verzoek. | De server kijkt na uit de sessie en negeert waarden van alleen-lezen vakjes. |
+| Grote invoer. | Halyard begrenst de body. De app begrenst per veld: open 2000 tekens, invulvak 60, som 30, volgorde 200. |
+| De sessie van een ander raden of overnemen. | Sessie-id van 128 bits. Een sessie bevat geen naam of andere persoonsgegevens, alleen antwoorden. |
+| Script-injectie via antwoorden. | Halyard-clients tonen tekst altijd als tekst; Markdown toont geen ruwe HTML. De app zet antwoorden nooit in Markdown, alleen in tekstvelden. |
+| Een sommen-script hangt of crasht. | goja draait met een tijdslimiet van 200 ms per som en zonder `require`, bestanden of netwerk. Een fout geeft een melding bij die vraag, niet een kapotte server. Scripts zijn code van docenten met schrijfrecht op de repo, net als nu. |
+| Figuren met scripts erin. | Figuren worden alleen als `<img>` geladen; een SVG in een `<img>` voert geen scripts uit. Ze komen uit de repo en staan via `MountAPI` op `/api/halyard/figuren/`; de figuur van een som staat op `/api/halyard/sessie/<id>/figuur/q<n>.svg`. Een Markdown-plaatje is een serverpad, dat de client onder `/api/halyard` laadt. De server stuurt ze met `Content-Type: image/svg+xml`, `X-Content-Type-Options: nosniff` en `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`. |
+| Figuren van sommen. | Die horen bij een sessie. Ze staan op een sessieroute onder `/api/halyard/`, met dezelfde headers. Ze bevatten alleen getallen en letters uit het script. |
+| Padtraversal bij figuren. | Namen alleen `[a-z0-9_-]+`; bestanden via `uihost.Host.Files`, dat paden buiten `custom/` weigert. |
+| Privacy. | Geen cookies, geen namen, geen opslag op schijf. Sessies verdwijnen bij een herstart. Geen externe scripts of lettertypen. |
+
+**Bekend en geaccepteerd.** Wie de API leest, ziet de antwoorden. De
+server is niet geschikt voor echte, beoordeelde toetsen.
+
+## 7. Wat niet in deze versie zit
+
+- Sessies overleven geen herstart. Een herstart of nieuwe versie stopt
+  alle lopende toetsen.
+- Flashcard-voortgang over sessies heen. Nu staat die in `localStorage`;
+  in deze versie alleen binnen een sessie.
+- Volledig scherm.
+- Een TUI- of SwiftUI-renderer voor de nieuwe onderdelen. Die clients
+  kunnen buiten loopback toch niet verbinden (zie 6).

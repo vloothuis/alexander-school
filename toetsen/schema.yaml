@@ -1,0 +1,182 @@
+# Oefentoetsen. Zie sail/ONTWERP.md, hoofdstuk 3.
+version: "1.0"
+types:
+  spelling:
+    values: [tolerant, precies, streng]
+  soort:
+    values: [mc, open, koppel, volgorde, vervoeg, label, som]
+entities:
+  toets:
+    label: Toets
+    plural: toetsen
+    id_prefix: "TS-"
+    id_type: short
+    display: titel
+    properties:
+      titel: { label: Titel, type: string, required: true }
+      ondertitel: { label: Ondertitel, type: string }
+      periode: { label: Periode, type: string, description: "Bijvoorbeeld 'Periode 2'. Het startscherm groepeert hierop." }
+      vak: { label: Vak, type: string }
+      kleur: { label: Kleur, type: string, description: "Hoofdkleur als #rrggbb." }
+      spelling: { label: Spelling, type: spelling, description: "Standaard voor open vragen. Leeg: tolerant." }
+      script: { label: Sommen-script, type: string, description: "Bestand in custom/sommen/, zonder .js." }
+      volgorde: { label: Volgorde, type: integer }
+      bronnen:
+        type: rows
+        label: Bronnen
+        rows:
+          max: 100
+          fields:
+            sleutel: { type: string, required: true }
+            tekst: { type: string, required: true }
+  onderdeel:
+    label: Onderdeel
+    plural: onderdelen
+    id_prefix: "OD-"
+    id_type: short
+    display: titel
+    properties:
+      titel: { label: Titel, type: string, required: true }
+      sleutel: { label: Sleutel, type: string, required: true, description: "Korte naam voor in de link (delen=...)." }
+      volgorde: { label: Volgorde, type: integer }
+  vraag:
+    label: Vraag
+    plural: vragen
+    id_prefix: "VR-"
+    id_type: short
+    display: tekst
+    properties:
+      soort: { label: Soort, type: soort, required: true }
+      tekst: { label: Vraag, type: string, description: "Voor label en som niet nodig." }
+      onderwerp: { label: Onderwerp, type: string, description: "Vragen met hetzelfde onderwerp in een onderdeel zijn varianten: de toets kiest er één." }
+      volgorde: { label: Volgorde, type: integer }
+      bron: { label: Bron, type: string, description: "Sleutel uit de bronnen van de toets, of letterlijke tekst." }
+      uitleg: { label: Uitleg, type: string }
+      figuur: { label: Figuur, type: string, description: "Bestand in custom/figuren/, zonder .svg." }
+      spelling: { label: Spelling, type: spelling }
+      # mc
+      juist: { label: Juiste antwoord, type: string }
+      fout:
+        type: rows
+        label: Foute antwoorden
+        rows:
+          max: 200
+          fields:
+            tekst: { type: string, required: true }
+      aantal: { label: Aantal, type: integer, min: 2, max: 20, description: "mc: aantal opties. koppel: aantal paren." }
+      # open
+      model: { label: Voorbeeldantwoord, type: string }
+      groepen:
+        type: rows
+        label: Begrippen
+        rows:
+          max: 20
+          fields:
+            naam: { type: string, required: true }
+            woorden: { type: string, required: true, description: "Gescheiden door |. Een _ aan het begin of eind is een woordgrens." }
+            spelling: { type: spelling }
+      # koppel
+      paren:
+        type: rows
+        label: Paren
+        rows:
+          max: 50
+          fields:
+            links: { type: string, required: true }
+            rechts: { type: string, required: true }
+      # volgorde
+      stappen:
+        type: rows
+        label: Stappen
+        description: "In de goede volgorde."
+        rows:
+          max: 20
+          fields:
+            tekst: { type: string, required: true }
+      # vervoeg
+      vakjes:
+        type: rows
+        label: Vakjes
+        rows:
+          max: 20
+          fields:
+            voor: { type: string }
+            juist: { type: string, required: true, description: "Goede vormen, gescheiden door |." }
+            na: { type: string }
+      hint: { label: Hint, type: string }
+      # label
+      labels:
+        type: rows
+        label: Labels
+        rows:
+          max: 40
+          fields:
+            nummer: { type: integer, required: true }
+            naam: { type: string, required: true }
+            uitleg: { type: string }
+      wat: { label: Wat, type: string, description: "label: 'orgaan', 'deel'. Standaard 'orgaan'." }
+      vraagnummers: { label: Vraagnummers, type: string, description: "label: welke nummers gevraagd mogen worden, zoals '1, 3, 5'. Leeg: alle." }
+      # som
+      generator: { label: Som, type: string, description: "Naam van de som in het sommen-script van de toets." }
+  begrip:
+    label: Begrip
+    plural: begrippen
+    id_prefix: "BG-"
+    id_type: short
+    display: term
+    properties:
+      term: { label: Term, type: string, required: true }
+      uitleg: { label: Uitleg, type: string, required: true }
+      figuur: { label: Figuur, type: string, description: "Bestand in custom/figuren/, zonder .svg." }
+      bron: { label: Bron, type: string }
+      volgorde: { label: Volgorde, type: integer }
+relations:
+  in_toets:
+    label: in toets
+    inverse: onderdelen
+    from: [onderdeel]
+    to: [toets]
+    max_outgoing: 1
+  in_onderdeel:
+    label: in onderdeel
+    inverse: vragen
+    from: [vraag]
+    to: [onderdeel]
+    max_outgoing: 1
+  begrip_van:
+    label: begrip van
+    inverse: begrippen
+    from: [begrip]
+    to: [toets]
+    max_outgoing: 1
+  bij_onderdeel:
+    label: bij onderdeel
+    inverse: begrippen_van
+    from: [begrip]
+    to: [onderdeel]
+    max_outgoing: 1
+validations:
+  - name: mc-compleet
+    description: "Een meerkeuzevraag heeft een vraag, een juist antwoord en uitleg."
+    entity_type: vraag
+    when: ["soort=mc"]
+    then: ["tekst!=", "juist!=", "uitleg!="]
+    severity: error
+  - name: open-compleet
+    description: "Een open vraag heeft een vraag en een voorbeeldantwoord."
+    entity_type: vraag
+    when: ["soort=open"]
+    then: ["tekst!=", "model!="]
+    severity: error
+  - name: label-figuur
+    description: "Een labelvraag heeft een figuur."
+    entity_type: vraag
+    when: ["soort=label"]
+    then: ["figuur!="]
+    severity: error
+  - name: som-generator
+    description: "Een som noemt een som uit het sommen-script."
+    entity_type: vraag
+    when: ["soort=som"]
+    then: ["generator!="]
+    severity: error

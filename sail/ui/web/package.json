@@ -1,0 +1,25 @@
+{
+  "name": "oefentoets-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sourcehaven/halyard": "github:vloothuis-lieuwes/halyard#2c8121cddd01ee53f22ae153e06fa9f4a31aae9c",
+    "@sourcehaven/halyard-components": "github:vloothuis-lieuwes/halyard-components#b07398b508a9e65a14d5b6f62902170a84439485",
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "allowScripts": {
+    "github:vloothuis-lieuwes/halyard#2c8121cddd01ee53f22ae153e06fa9f4a31aae9c": true,
+    "github:vloothuis-lieuwes/halyard-components#b07398b508a9e65a14d5b6f62902170a84439485": true
+  }
+}

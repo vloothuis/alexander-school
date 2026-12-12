@@ -1,0 +1,11 @@
+// Kopieer naar go.work om te bouwen tegen lokale checkouts van rela,
+// halyard en halyard-components in plaats van de versies in go.mod.
+// go.work staat niet in git. Pas de paden aan aan je eigen checkouts.
+go 1.26.10
+
+use (
+	.
+	../../rela
+	../../halyard/go
+	../../halyard-components/go
+)
