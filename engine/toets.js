@@ -145,6 +145,8 @@ const Toets = (() => {
     const fouten = [];
     if (!def.titel) fouten.push("titel ontbreekt");
     if (def.spelling != null && !SPELLING.includes(def.spelling)) fouten.push(`spelling moet tolerant, precies of streng zijn`);
+    if (def.tekens != null && !(Array.isArray(def.tekens) && def.tekens.every(t => typeof t === "string" && t.length >= 1 && t.length <= 2)))
+      fouten.push(`tekens moet een lijst met losse tekens zijn, zoals ["é", "è"]`);
     (def.secties || []).forEach(s => {
       if (!s.id || !s.titel) fouten.push(`onderdeel zonder id of titel`);
       (s.onderwerpen || []).forEach((o, i) => {
@@ -235,13 +237,16 @@ const Toets = (() => {
       return (m[1] ? -1 : 1) * (Number(m[2] || 0) + Number(m[3]) / Number(m[4]));
     return NaN;
   }
+  // Knoppen voor tekens die lastig te typen zijn (é, ç, ê). Ze zetten het teken in het vakje waar de cursor staat.
+  const tekenknoppen = () => def.tekens ? `<div class="tekens">` + def.tekens.map(t =>
+    `<button type="button" class="teken" tabindex="-1" data-teken="${esc(t)}">${esc(t)}</button>`).join("") + `</div>` : "";
   function invoer(q, id) {
     if (q.type === "som") return `<div class="vakjes">` + q.vakjes.map((k, i) =>
       `<label>${wis(k.voor || "")} <input type="text" autocomplete="off" maxlength="30" name="${id}_${i}" size="7"> ${wis(k.na || "")}</label>`).join("") +
       `</div>` + (q.hint ? `<div class="hint">${wis(q.hint)}</div>` : `<div class="hint">Een komma of een breuk zoals 5/2 mag ook.</div>`);
     if (q.type === "vervoeg") return `<div class="vakjes">` + q.vakjes.map((k, i) =>
       `<label>${esc(k.voor || "")} <input type="text" class="tekst" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="60" name="${id}_${i}"> ${esc(k.na || "")}</label>`).join("") +
-      `</div><div class="hint">${esc(q.hint || "Hoofdletters tellen niet, spelling wel.")}</div>`;
+      `</div>` + tekenknoppen() + `<div class="hint">${esc(q.hint || "Hoofdletters tellen niet, spelling wel.")}</div>`;
     if (q.type === "mc") return `<div class="opties">` + q.opties.map(o =>
       `<label><input type="radio" name="${id}" value="${esc(o)}">${esc(o)}</label>`).join("") + `</div>`;
     if (q.type === "open") return `<textarea name="${id}" maxlength="2000" placeholder="Typ hier je antwoord in hele zinnen…"></textarea>`;
@@ -717,12 +722,25 @@ const Toets = (() => {
         }
         return;
       }
+      const tk = e.target.closest(".teken");
+      if (tk) {
+        const v = tk.closest(".vraag"), act = document.activeElement;
+        const inp = act && v.contains(act) && act.matches(".vakjes input:not(:disabled)") ? act
+          : $(".vakjes input:not(:disabled)", v);
+        if (!inp || inp.value.length >= inp.maxLength) return;
+        inp.setRangeText(tk.dataset.teken, inp.selectionStart ?? inp.value.length, inp.selectionEnd ?? inp.value.length, "end");
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.focus();
+        return;
+      }
       const b = e.target.closest(".tl-item"); if (!b || b.disabled) return;
       b.classList.remove("mis", "raak");
       const tl = b.closest(".tijdlijn");
       if (b.parentElement.classList.contains("tl-pool")) { const li = document.createElement("li"); li.appendChild(b); $(".tl-rij", tl).appendChild(li); }
       else { const li = b.parentElement; $(".tl-pool", tl).appendChild(b); li.remove(); }
     });
+    // Een tekenknop neemt de focus niet over, zodat de cursor in het vakje blijft.
+    $("#toets").addEventListener("mousedown", e => { if (e.target.closest(".teken")) e.preventDefault(); });
     // Een rood gemarkeerd vakje is niet meer rood zodra de leerling het aanpast.
     ["input", "change"].forEach(t => $("#toets").addEventListener(t, e => e.target.classList.remove("mis")));
     // Enter controleert de vraag; in de oefenmodus gaat een tweede Enter naar de volgende vraag.

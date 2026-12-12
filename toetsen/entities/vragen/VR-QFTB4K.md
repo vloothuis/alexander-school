@@ -1,0 +1,36 @@
+---
+id: VR-QFTB4K
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"On a des devoirs?\"?"
+bron: "oyv"
+uitleg: "On a des devoirs? = Hebben we huiswerk?."
+juist: "Hebben we huiswerk?"
+fout:
+  - tekst: "Hoe heet jij?"
+  - tekst: "Ik heet Léo."
+  - tekst: "Ik weet het niet."
+  - tekst: "Wat is het?"
+  - tekst: "Ik begrijp het niet."
+  - tekst: "Pak het boek."
+  - tekst: "Hoe heet jij?"
+  - tekst: "Ik heet Max."
+  - tekst: "Waar woon jij?"
+  - tekst: "Ik woon in Breda, in Nederland."
+  - tekst: "Hallo / Hoi, hoe gaat het?"
+  - tekst: "Het gaat goed, en met jou?"
+  - tekst: "Wat is dat, Breda?"
+  - tekst: "Dat is een stad."
+  - tekst: "En jij, hoe oud ben jij?"
+  - tekst: "Ik ben 12 jaar."
+  - tekst: "Wat is jouw telefoonnummer?"
+  - tekst: "Mijn telefoonnummer is 06-12 20 09."
+  - tekst: "Tot ziens!"
+  - tekst: "Tot later!"
+  - tekst: "Heb jij een broer?"
+  - tekst: "Ja, ik heb een broer. Hij heet Romain."
+  - tekst: "Hoe oud is hij?"
+  - tekst: "Hij is 15 jaar."
+onderwerp: "oyvd-18"
+volgorde: 180
+---
