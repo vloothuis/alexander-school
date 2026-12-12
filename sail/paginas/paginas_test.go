@@ -56,7 +56,7 @@ func nieuweProvider() *Provider {
 // alleCaps zijn de caps van de webclient met halyard-components.
 func alleCaps(t *testing.T) manifest.Caps {
 	t.Helper()
-	names := append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeToneV1, vocab.TypeFlashcardV1)
+	names := append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeToneV1, vocab.TypeSurfaceV1, vocab.TypeFlashcardV1)
 	c, err := manifest.NewCaps(names...)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func invulling(props halyard.Props) any {
 		vals = append(vals, c.Value)
 	}
 	switch props["input"] {
-	case "choice":
+	case "choice", vocab.InputRadio:
 		return vals[0]
 	case "multichoice":
 		return []any{vals[0]}
@@ -326,5 +326,87 @@ func TestMdGrootsteInvoer(t *testing.T) {
 		if len(uit) > 2*len(in) {
 			t.Errorf("md maakt %d bytes van %d", len(uit), len(in))
 		}
+	}
+}
+
+// Een meerkeuzevraag is een radio met een letter per optie. In een toets
+// heeft ze geen Controleer; een letter die niet getoond wordt, of een optie
+// als tekst, wordt geweigerd.
+func TestMeerkeuzeRadio(t *testing.T) {
+	caps := alleCaps(t)
+	p := nieuweProvider()
+	pg := start(t, p, caps, "toets")
+	var mc *halyard.Block
+	for i := range pg.Blocks {
+		if pg.Blocks[i].Props["input"] == vocab.InputRadio {
+			mc = &pg.Blocks[i]
+			break
+		}
+	}
+	if mc == nil {
+		t.Fatal("geen radio op de toetspagina")
+	}
+	naam := mc.Props["name"].(string)
+	sleutel := strings.TrimSuffix(naam, "-"+toets.VeldAntwoord)
+	if heeftActie(pg, actieControleer+":"+sleutel) {
+		t.Error("meerkeuze in een toets heeft een Controleer-knop")
+	}
+	keuzes := mc.Props["choices"].([]halyard.Choice)
+	for _, slecht := range []string{"z", keuzes[0].Label, "a,b"} {
+		out := doe0(t, p, caps, pg, actieBewaar+":"+sleutel, map[string]any{naam: slecht})
+		if out.Outcome != halyard.Refused {
+			t.Errorf("%q: %s, verwacht refused", slecht, out.Outcome)
+		}
+	}
+	out := doe(t, p, caps, pg, actieBewaar+":"+sleutel, map[string]any{naam: keuzes[1].Value})
+	for _, b := range out.Frame.Page.Blocks {
+		if b.Props["name"] == naam && b.Props["value"] != keuzes[1].Value {
+			t.Errorf("waarde na bewaren %v, verwacht %q", b.Props["value"], keuzes[1].Value)
+		}
+	}
+}
+
+// doe0 stuurt een submit zoals een vijandige client: zonder de controle van
+// de client en zonder te eisen dat hij lukt.
+func doe0(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie string, vals map[string]any) *halyard.Outcome {
+	t.Helper()
+	for _, a := range pg.Actions {
+		if a.ID == actie {
+			sub := &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actie, Subject: onderwerp(a), Values: vals}
+			out, err := p.Submit(context.Background(), sub, caps)
+			if err != nil {
+				t.Fatalf("%s %s: %v", pg.Path, actie, err)
+			}
+			return out
+		}
+	}
+	t.Fatalf("%s: geen actie %q", pg.Path, actie)
+	return nil
+}
+
+// Een letter hoort bij de plek in q.Opties. Na een uitgesloten optie
+// wijzen de andere letters nog naar dezelfde optie, en de uitgesloten
+// letter wordt geweigerd.
+func TestMeerkeuzeLetters(t *testing.T) {
+	q := &toets.Instantie{Soort: toets.MC, Opties: []string{"rood", "groen", "blauw"}}
+	v := &sessie.Vraag{Uitgesloten: []string{"groen"}}
+	letters, opties := mcKeuzes(q, v)
+	if strings.Join(letters, ",") != "a,c" || strings.Join(opties, ",") != "rood,blauw" {
+		t.Fatalf("keuzes %v %v", letters, opties)
+	}
+	if w, err := mcTekst(q, v, "c"); err != nil || w != "blauw" {
+		t.Errorf("c: %q %v", w, err)
+	}
+	if _, err := mcTekst(q, v, "b"); err == nil {
+		t.Error("uitgesloten letter b geaccepteerd")
+	}
+	if w, err := mcTekst(q, v, ""); err != nil || w != "" {
+		t.Errorf("leeg: %q %v", w, err)
+	}
+	if mcLetter(q, "blauw") != "c" || mcLetter(q, "paars") != "" || mcLetter(q, "") != "" {
+		t.Error("mcLetter")
+	}
+	if mcCode(25) != "z" || mcCode(26) != "27" {
+		t.Error("mcCode")
 	}
 }

@@ -424,6 +424,14 @@ func bewaar(v *sessie.Vraag, sleutel string, waarden map[string]any) *halyard.Ou
 			continue
 		}
 		w := tekstWaarde(x)
+		if q.Soort == toets.MC {
+			t, err := mcTekst(q, v, w)
+			if err != nil {
+				return refused(halyard.CodeInvalid, "/values/"+invoerNaam(sleutel, naam), "Kies een van de antwoorden.")
+			}
+			v.Antwoord[naam] = t
+			continue
+		}
 		if utf8.RuneCountInString(w) > toets.MaxLengte(q, naam) {
 			return refused(halyard.CodeInvalid, "/values/"+invoerNaam(sleutel, naam), fmt.Sprintf("Een antwoord mag hoogstens %d tekens zijn.", toets.MaxLengte(q, naam)))
 		}

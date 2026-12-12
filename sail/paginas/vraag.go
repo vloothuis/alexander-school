@@ -28,6 +28,9 @@ type vraagOpties struct {
 	nr      int
 	sid     string // sessie, voor de figuur van een som
 	kopie   int    // telt mee in het pad van een somfiguur
+	// toets: de vraag staat in een toets, die aan het eind wordt nagekeken.
+	// Een meerkeuzevraag krijgt daar geen Controleer: kiezen bewaart.
+	toets bool
 }
 
 // vraag tekent één vraag: tekst, figuur, vakjes, formulier en feedback.
@@ -63,6 +66,9 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 		label, props := b.invoer(v, i, naam)
 		props["name"] = invoerNaam(o.sleutel, naam)
 		props["value"] = v.Antwoord[naam]
+		if q.Soort == toets.MC {
+			props["value"] = mcLetter(q, v.Antwoord[naam])
+		}
 		if v.Vast(naam) {
 			props["readonly"] = true
 		}
@@ -70,7 +76,7 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 		if l := v.Laatste; l != nil && i < len(l.Delen) && !q.Tijdlijn {
 			toon = map[bool]string{true: "success", false: "danger"}[l.Delen[i]]
 			if !l.Delen[i] && !v.Klaar {
-				voegHulpToe(props, "Niet goed.")
+				voegHulpToe(props, "✘ Niet goed.")
 			}
 		}
 		b.veld(id, label, props, toon)
@@ -85,12 +91,14 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 	if !v.Klaar {
 		b.actie(halyard.Action{ID: actieBewaar + ":" + o.sleutel, Kind: halyard.KindSubmit, Label: "Bewaar",
 			Commit: "change", Form: form, Scope: markupScope(form)})
-		label := "Controleer"
-		if v.Pogingen > 0 {
-			label = "Controleer opnieuw"
+		if !o.toets || q.Soort != toets.MC {
+			label := "Controleer"
+			if v.Pogingen > 0 {
+				label = "Controleer opnieuw"
+			}
+			b.actie(halyard.Action{ID: actieControleer + ":" + o.sleutel, Kind: halyard.KindSubmit, Label: label,
+				Weight: "main", Form: form, Scope: markupScope(form)})
 		}
-		b.actie(halyard.Action{ID: actieControleer + ":" + o.sleutel, Kind: halyard.KindSubmit, Label: label,
-			Weight: "main", Form: form, Scope: markupScope(form)})
 	}
 	b.feedback(v, o, bron)
 }
@@ -114,13 +122,11 @@ func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Pr
 	q := &v.Item.Q
 	switch q.Soort {
 	case toets.MC:
-		var opties []string
-		for _, x := range q.Opties {
-			if !slices.Contains(v.Uitgesloten, x) {
-				opties = append(opties, x)
-			}
-		}
-		return "Jouw antwoord", halyard.Props{"input": "choice", "choices": keuzes(opties, opties)}
+		// Geen hulptekst met de letters voor een client zonder rondjes:
+		// alleen de webclient komt langs de Origin-controle (ONTWERP, 6).
+		letters, opties := mcKeuzes(q, v)
+		return "Jouw antwoord", halyard.Props{"input": vocab.InputRadio, "choices": keuzes(letters, opties),
+			"maxLength": len(mcCode(len(q.Opties) - 1))}
 	case toets.Open:
 		return "Jouw antwoord", halyard.Props{"input": "longtext", "maxLength": toets.MaxOpen,
 			"placeholder": "Typ hier je antwoord in hele zinnen…"}
@@ -199,7 +205,7 @@ func (b *pagina) feedback(v *sessie.Vraag, o vraagOpties, bron func(string) stri
 		case l.M == 1:
 			kop = "✘ Dat is niet goed. Probeer het nog een keer."
 		default:
-			kop = fmt.Sprintf("✘ %d van de %d goed. Verbeter wat rood is.", l.N, l.M)
+			kop = fmt.Sprintf("✘ %d van de %d goed. Verbeter de vakjes met ✘.", l.N, l.M)
 		}
 		uitleg := "Je krijgt nog één kans. Wat je nu nog verbetert, telt voor de helft."
 		b.tekst(id, "Nog een kans", "**"+md(kop)+"**\n\n"+md(uitleg), kop+" "+uitleg, "warning")
@@ -325,4 +331,45 @@ func voegHulpToe(props halyard.Props, tekst string) {
 		tekst = oud + " " + tekst
 	}
 	props["help"] = tekst
+}
+
+// mcKeuzes geeft de letters en teksten van de opties die de leerling nog
+// kan kiezen. De letter hoort bij de plek van de optie in q.Opties, niet
+// bij de plek in de lijst die getoond wordt. Zo wijst een letter na een
+// uitgesloten optie nog naar dezelfde optie.
+func mcKeuzes(q *toets.Instantie, v *sessie.Vraag) (letters, opties []string) {
+	for i, x := range q.Opties {
+		if !slices.Contains(v.Uitgesloten, x) {
+			letters = append(letters, mcCode(i))
+			opties = append(opties, x)
+		}
+	}
+	return letters, opties
+}
+
+// mcLetter geeft de letter van optie tekst, of "" als die er niet is.
+func mcLetter(q *toets.Instantie, tekst string) string {
+	if i := slices.Index(q.Opties, tekst); i >= 0 && tekst != "" {
+		return mcCode(i)
+	}
+	return ""
+}
+
+// mcCode is de letter van optie i: a tot z, en daarna een getal.
+func mcCode(i int) string {
+	if i < 26 {
+		return string(rune('a' + i))
+	}
+	return strconv.Itoa(i + 1)
+}
+
+// mcTekst leest een gekozen letter. Alleen de letters die nu getoond worden,
+// tellen; een andere waarde geeft een fout.
+func mcTekst(q *toets.Instantie, v *sessie.Vraag, waarde string) (string, error) {
+	letters, opties := mcKeuzes(q, v)
+	l, err := vocab.ParseRadio(waarde, letters)
+	if err != nil || l == "" {
+		return "", err
+	}
+	return opties[slices.Index(letters, l)], nil
 }

@@ -148,7 +148,10 @@ Per vraag is er een Halyard-formulier met twee acties:
   sessie zodra de leerling een vakje verlaat. Zo telt "Nakijken" ook de
   antwoorden die niet gecontroleerd zijn; Halyard stuurt waarden immers
   alleen mee met het eigen formulier;
-- de knop "Controleer".
+- de knop "Controleer". Een meerkeuzevraag in de toetsmodus heeft die
+  knop niet: de leerling klikt een antwoord aan, dat wordt bewaard en bij
+  "Nakijken" nagekeken, zoals in de statische versie. In de oefenmodus
+  blijft de knop, zodat een verkeerde klik geen poging kost.
 
 De server kijkt na wat in de sessie staat, nooit een waarde van een
 alleen-lezen vakje uit het verzoek. Hij stuurt antwoorden altijd terug als
@@ -157,20 +160,20 @@ poging verdwijnen de acties; een late klik krijgt `unknown_action`.
 
 De server antwoordt met de pagina waarin die vraag is bijgewerkt:
 
-- eerste poging niet goed: foute vakjes krijgen `tone: danger` en een
-  hulptekst "niet goed"; goede vakjes worden alleen-lezen;
+- eerste poging niet goed: foute vakjes krijgen de hulptekst "✘ Niet
+  goed."; goede vakjes worden alleen-lezen;
 - tweede poging of goed: het juiste antwoord, de uitleg en de bron.
 
-Een decoratie mag een client negeren. Daarom staat goed of fout ook altijd
-als tekst in de feedback.
+De feedback staat in een gekleurd vlak (`surface@1`, `well`, met de toon),
+met ✔ of ✘ in de titel. Een decoratie mag een client negeren. Daarom staat
+goed of fout ook altijd als tekst in de feedback.
 
 ## 5. Nieuwe onderdelen in halyard-components
 
-Bestaande onderdelen dekken het meeste: meerkeuze en koppelen met
-`choice`, open vragen met `longtext`, invulvragen en sommen met `text`,
+Bestaande onderdelen dekken het meeste: koppelen met `choice`, open vragen met `longtext`, invulvragen en sommen met `text`,
 feedback met `text@1` en `tone@1`, figuren als Markdown-plaatje.
 
-Twee dingen ontbreken:
+Drie dingen ontbreken:
 
 1. **Invoertype `halyard-components.order`**: zet keuzes in volgorde. Dit
    is de tijdlijn uit de oefenmodus: tik de stappen aan in de goede
@@ -189,6 +192,17 @@ Twee dingen ontbreken:
    alleen een pad op de server. Terugval: `halyard.entry@1` met de
    voorkant als label en de achterkant als veld. Een client zonder dit
    blok toont de achterkant dus direct; dat is acceptabel voor oefenen.
+
+3. **Invoertype `halyard-components.radio`**: één keuze, met alle keuzes
+   tegelijk in beeld, zoals de meerkeuzevragen in de statische versie.
+   De waarden zijn letters (`a`, `b`, …) naar de plek van de optie in de
+   vraag, niet naar de plek in de getoonde lijst. Zo wijst een letter na
+   een uitgesloten optie nog naar dezelfde optie. De server accepteert
+   alleen een letter die nu getoond wordt (`vocab.ParseRadio`); een
+   andere waarde krijgt `invalid`. Een klik bewaart meteen; met de
+   pijltjestoetsen wordt pas bewaard als de focus de keuzes verlaat. De
+   app zet de letters niet in `help`: alleen de webclient komt langs de
+   Origin-controle (hoofdstuk 6).
 
 De review stelde voor om de flashcard te maken met een ingeklapte
 `group@1`. Dat kan, maar dan ontbreken het omdraaien als één kaart, de
@@ -232,6 +246,7 @@ rela-project.
 | Een poging te veel door gelijktijdige verzoeken. | Een slot per sessie; de teller wordt onder het slot gecontroleerd. |
 | Een leerling past een alleen-lezen waarde aan in het verzoek. | De server kijkt na uit de sessie en negeert waarden van alleen-lezen vakjes. |
 | Grote invoer. | Halyard begrenst de body. De app begrenst per veld: open 2000 tekens, invulvak 60, som 30, volgorde 200. |
+| Een meerkeuzeoptie kiezen die al is uitgesloten, of een onbekende waarde sturen. | De server leest een meerkeuzewaarde alleen als een letter die nu getoond wordt (`mcTekst`, getest). Elke andere waarde, ook de tekst van een optie, krijgt `invalid`. |
 | De sessie van een ander raden of overnemen. | Sessie-id van 128 bits. Een sessie bevat geen naam of andere persoonsgegevens, alleen antwoorden. |
 | Script-injectie via antwoorden. | Halyard-clients tonen tekst altijd als tekst; Markdown toont geen ruwe HTML. Waar de app een antwoord in Markdown terugtoont ("Jij koos: …"), gaat het eerst door `md()`: die maakt van elk regeleinde (ook `\r`, U+0085, U+2028, U+2029) een gewone regel en zet een backslash voor elk teken dat opmaak, een link of een HTML-commentaar kan beginnen. Getest in `paginas` (`TestMd`). |
 | Een sommen-script hangt of crasht. | goja draait met een tijdslimiet van 200 ms per som en zonder `require`, bestanden of netwerk. Een fout geeft een melding bij die vraag, niet een kapotte server. Scripts zijn code van docenten met schrijfrecht op de repo, net als nu. |

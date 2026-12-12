@@ -57,7 +57,7 @@ func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			if start == "" {
 				start = sleutel
 			}
-			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID}, t.BronTekst)
+			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID, toets: true}, t.BronTekst)
 			eind = b.p.Blocks[len(b.p.Blocks)-1].ID
 		}
 		b.ouder = ""

@@ -50,8 +50,18 @@ func (b *pagina) tekst(id, label, markdown, plat string, toon string) {
 	} else {
 		x.Type, x.Props = typeEntry, halyard.Props{"text": plat}
 	}
-	if toon != "" && b.caps.Has(vocab.TypeToneV1) {
+	switch {
+	case toon == "":
+	case b.caps.Has(vocab.TypeSurfaceV1):
+		// Een gekleurd vlak om de feedback, zoals in de statische versie. De
+		// ✔ of ✘ in de titel zegt de uitslag zonder kleur.
+		x.Decor = []halyard.Decoration{{Name: vocab.TypeSurfaceV1,
+			Props: halyard.Props{"variant": "well", "tone": toon, "inset": "lg"}}}
+	case b.caps.Has(vocab.TypeToneV1):
+		// De client tekent het icoon van de toon; een ✔ of ✘ in de titel
+		// zou dubbel zijn. De titel zegt de uitslag nog in woorden.
 		x.Decor = []halyard.Decoration{{Name: vocab.TypeToneV1, Props: halyard.Props{"tone": toon}}}
+		x.Label = strings.TrimPrefix(strings.TrimPrefix(label, "✔ "), "✘ ")
 	}
 	b.blok(x)
 }
