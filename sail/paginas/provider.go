@@ -277,7 +277,7 @@ func (p *Provider) start(t *toets.Toets, sub *halyard.Submit) (*halyard.Outcome,
 		return refused(halyard.CodeInvalid, "", err.Error()), nil
 	}
 	if err := p.Opslag.Bewaar(s); err != nil {
-		return refused(halyard.CodeUnavailable, "", err.Error()), nil
+		return refused(halyard.CodeUnavailable, "", bewaarFout(err)), nil
 	}
 	return &halyard.Outcome{Outcome: halyard.Stored, To: "/sessie/" + s.ID}, nil
 }
@@ -467,6 +467,15 @@ func nakijken(s *sessie.Sessie) {
 }
 
 // foutOpnieuw maakt een nieuwe sessie met alleen de vragen die niet goed waren.
+// bewaarFout is de melding bij een fout uit Opslag.Bewaar. Alleen ErrVol is
+// voor de leerling; een andere fout is intern.
+func bewaarFout(err error) string {
+	if errors.Is(err, sessie.ErrVol) {
+		return err.Error()
+	}
+	return "Er ging iets mis. Probeer het opnieuw."
+}
+
 func (p *Provider) foutOpnieuw(s *sessie.Sessie) (*halyard.Outcome, error) {
 	n := &sessie.Sessie{ToetsID: s.ToetsID, Modus: sessie.ModusToets, Code: s.Code, Delen: s.Delen, Max: s.Max}
 	for _, v := range s.Vragen {
@@ -478,7 +487,7 @@ func (p *Provider) foutOpnieuw(s *sessie.Sessie) (*halyard.Outcome, error) {
 		return refused(halyard.CodeConflict, "", "Alle vragen waren goed."), nil
 	}
 	if err := p.Opslag.Bewaar(n); err != nil {
-		return refused(halyard.CodeUnavailable, "", err.Error()), nil
+		return refused(halyard.CodeUnavailable, "", bewaarFout(err)), nil
 	}
 	return &halyard.Outcome{Outcome: halyard.Stored, To: "/sessie/" + n.ID}, nil
 }
