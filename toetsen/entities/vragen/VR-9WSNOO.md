@@ -1,0 +1,37 @@
+---
+id: VR-9WSNOO
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"écoute\"?"
+bron: "oyv"
+uitleg: "écoute = luister."
+juist: "luister"
+fout:
+  - tekst: "het Frans"
+  - tekst: "de docent"
+  - tekst: "de opdracht"
+  - tekst: "ja"
+  - tekst: "nee"
+  - tekst: "hallo, goedendag"
+  - tekst: "tot ziens"
+  - tekst: "heel goed"
+  - tekst: "bedankt"
+  - tekst: "het is"
+  - tekst: "kijk naar"
+  - tekst: "lees"
+  - tekst: "schrijf"
+  - tekst: "spreek"
+  - tekst: "pak, neem"
+  - tekst: "open"
+  - tekst: "sluit"
+  - tekst: "zoek"
+  - tekst: "kies"
+  - tekst: "herhaal"
+  - tekst: "geef antwoord"
+  - tekst: "het boek"
+  - tekst: "de computer"
+  - tekst: "de pen"
+  - tekst: "de school"
+onderwerp: "oyv-11"
+volgorde: 110
+---

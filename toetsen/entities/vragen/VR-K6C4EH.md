@@ -1,0 +1,37 @@
+---
+id: VR-K6C4EH
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"prends\"?"
+bron: "oyv"
+uitleg: "prends = pak, neem."
+juist: "pak, neem"
+fout:
+  - tekst: "het Frans"
+  - tekst: "de docent"
+  - tekst: "de opdracht"
+  - tekst: "ja"
+  - tekst: "nee"
+  - tekst: "hallo, goedendag"
+  - tekst: "tot ziens"
+  - tekst: "heel goed"
+  - tekst: "bedankt"
+  - tekst: "het is"
+  - tekst: "luister"
+  - tekst: "kijk naar"
+  - tekst: "lees"
+  - tekst: "schrijf"
+  - tekst: "spreek"
+  - tekst: "open"
+  - tekst: "sluit"
+  - tekst: "zoek"
+  - tekst: "kies"
+  - tekst: "herhaal"
+  - tekst: "geef antwoord"
+  - tekst: "het boek"
+  - tekst: "de computer"
+  - tekst: "de pen"
+  - tekst: "de school"
+onderwerp: "oyv-16"
+volgorde: 160
+---

@@ -1,0 +1,37 @@
+---
+id: VR-O3VBJ3
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"lis\"?"
+bron: "oyv"
+uitleg: "lis = lees."
+juist: "lees"
+fout:
+  - tekst: "het Frans"
+  - tekst: "de docent"
+  - tekst: "de opdracht"
+  - tekst: "ja"
+  - tekst: "nee"
+  - tekst: "hallo, goedendag"
+  - tekst: "tot ziens"
+  - tekst: "heel goed"
+  - tekst: "bedankt"
+  - tekst: "het is"
+  - tekst: "luister"
+  - tekst: "kijk naar"
+  - tekst: "schrijf"
+  - tekst: "spreek"
+  - tekst: "pak, neem"
+  - tekst: "open"
+  - tekst: "sluit"
+  - tekst: "zoek"
+  - tekst: "kies"
+  - tekst: "herhaal"
+  - tekst: "geef antwoord"
+  - tekst: "het boek"
+  - tekst: "de computer"
+  - tekst: "de pen"
+  - tekst: "de school"
+onderwerp: "oyv-13"
+volgorde: 130
+---

@@ -1,0 +1,37 @@
+---
+id: VR-3LD44A
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"cherche\"?"
+bron: "oyv"
+uitleg: "cherche = zoek."
+juist: "zoek"
+fout:
+  - tekst: "het Frans"
+  - tekst: "de docent"
+  - tekst: "de opdracht"
+  - tekst: "ja"
+  - tekst: "nee"
+  - tekst: "hallo, goedendag"
+  - tekst: "tot ziens"
+  - tekst: "heel goed"
+  - tekst: "bedankt"
+  - tekst: "het is"
+  - tekst: "luister"
+  - tekst: "kijk naar"
+  - tekst: "lees"
+  - tekst: "schrijf"
+  - tekst: "spreek"
+  - tekst: "pak, neem"
+  - tekst: "open"
+  - tekst: "sluit"
+  - tekst: "kies"
+  - tekst: "herhaal"
+  - tekst: "geef antwoord"
+  - tekst: "het boek"
+  - tekst: "de computer"
+  - tekst: "de pen"
+  - tekst: "de school"
+onderwerp: "oyv-19"
+volgorde: 190
+---

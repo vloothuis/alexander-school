@@ -28,6 +28,7 @@ const TOETSEN = [
   { map: "periode-2/engels-woordjes", naam: "p2-engels-woordjes", periode: "Periode 2", vak: "Engels" },
   { map: "periode-2/engels-grammatica", naam: "p2-engels-grammatica", periode: "Periode 2", vak: "Engels" },
   { map: "periode-2/engels-werkwoorden", naam: "p2-engels-werkwoorden", periode: "Periode 2", vak: "Engels" },
+  { map: "periode-2/frans", naam: "p2-frans", periode: "Periode 2", vak: "Frans" },
   { map: "sjabloon", naam: "sjabloon", periode: "Voorbeeld", vak: "Voorbeeld" }
 ];
 
