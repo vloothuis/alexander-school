@@ -450,7 +450,7 @@ func controleer(s *sessie.Sessie, v *sessie.Vraag, sleutel string) *halyard.Outc
 				o.InEen++
 			}
 		}
-		if v.Score < 1 && it.Herhaal < 2 {
+		if v.Score < 1 && it.Herhaal < sessie.MaxHerhaal {
 			it.Herhaal++
 			it.Q = (&toets.Maker{}).SchudOpnieuw(it.Q)
 			o.Rij = append(o.Rij, &sessie.Vraag{Item: it, Antwoord: toets.Antwoorden{}})

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vloothuis-lieuwes/halyard-components/go/vocab"
 	halyard "github.com/vloothuis-lieuwes/halyard/go"
@@ -304,9 +305,26 @@ func TestMd(t *testing.T) {
 		"a*b_c [x](/y) <b>":                      `a\*b\_c \[x\](/y) \<b\>`,
 		"# kop\n- lijst\n  12. nummer\n> citaat": "\\# kop\n\\- lijst\n  12\\. nummer\n\\> citaat",
 		"2.5 cm en 3-4":                          "2.5 cm en 3-4",
+		"--- en a <!-- b --> c":                  `\-\-\- en a \<!\-\- b \-\-\> c`,
+		"a\r# b\u2028- c\u0085> d\u2029e":        "a\n\\# b\n\\- c\n\\> d\ne",
 	} {
 		if got := md(in); got != uit {
 			t.Errorf("md(%q) = %q, verwacht %q", in, got, uit)
+		}
+	}
+}
+
+// Het langste antwoord (open vraag, 2000 tekens) met alleen escape-tekens:
+// md blijft lineair en hoogstens twee keer zo lang.
+func TestMdGrootsteInvoer(t *testing.T) {
+	for _, in := range []string{strings.Repeat("-", 2000), strings.Repeat("<!--", 500), strings.Repeat(" #", 1000)} {
+		start := time.Now()
+		uit := md(in)
+		if d := time.Since(start); d > 50*time.Millisecond {
+			t.Errorf("md van %d tekens duurde %v", len([]rune(in)), d)
+		}
+		if len(uit) > 2*len(in) {
+			t.Errorf("md maakt %d bytes van %d", len(uit), len(in))
 		}
 	}
 }

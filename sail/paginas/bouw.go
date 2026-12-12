@@ -96,14 +96,18 @@ func keuzes(waarden, labels []string) []halyard.Choice {
 	return uit
 }
 
+// regeleinden zijn alle tekens die een Markdown-client als nieuwe regel kan
+// lezen. md maakt er "\n" van, zodat elke regel zijn eigen escape krijgt.
+var regeleinden = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
+
 // md maakt tekst veilig voor Markdown: tekens die opmaak beginnen, krijgen
 // een backslash. Zo wordt een vraag of antwoord nooit opmaak of een link.
-// Tekens die alleen aan het begin van een regel opmaak zijn (kop, lijst,
-// citaat), krijgen alleen daar een backslash. Zo blijft de tekst ook leesbaar
+// Tekens die alleen aan het begin van een regel opmaak zijn (kop, lijst),
+// krijgen alleen daar een backslash. Zo blijft de tekst ook leesbaar
 // in een client die geen escapes kent.
 func md(s string) string {
 	var sb strings.Builder
-	regels := strings.Split(s, "\n")
+	regels := strings.Split(regeleinden.Replace(s), "\n")
 	for i, r := range regels {
 		if i > 0 {
 			sb.WriteByte('\n')
@@ -117,7 +121,7 @@ func mdRegel(s string) string {
 	var sb strings.Builder
 	inhoud := strings.TrimLeft(s, " \t")
 	sb.WriteString(s[:len(s)-len(inhoud)])
-	if inhoud != "" && strings.ContainsRune("#+-", rune(inhoud[0])) {
+	if inhoud != "" && strings.ContainsRune("#+-", rune(inhoud[0])) && !strings.HasPrefix(inhoud, "--") {
 		sb.WriteByte('\\')
 	} else if n := len(inhoud) - len(strings.TrimLeft(inhoud, "0123456789")); n > 0 && n < len(inhoud) &&
 		(inhoud[n] == '.' || inhoud[n] == ')') && (n+1 == len(inhoud) || inhoud[n+1] == ' ' || inhoud[n+1] == '\t') {
@@ -126,8 +130,13 @@ func mdRegel(s string) string {
 		sb.WriteByte('\\')
 		inhoud = inhoud[n:]
 	}
-	for _, r := range inhoud {
-		if strings.ContainsRune("\\`*_[]<>~|", r) {
+	rs := []rune(inhoud)
+	for i, r := range rs {
+		// Twee of meer "-" achter elkaar krijgen allemaal een backslash:
+		// anders blijft "<!--" het begin van een HTML-commentaar dat de rest
+		// van de tekst verbergt.
+		streep := r == '-' && (i > 0 && rs[i-1] == '-' || i+1 < len(rs) && rs[i+1] == '-')
+		if streep || strings.ContainsRune("\\`*_[]<>~|", r) {
 			sb.WriteByte('\\')
 		}
 		sb.WriteRune(r)

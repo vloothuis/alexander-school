@@ -155,6 +155,7 @@ type Sessie struct {
 	// Versie telt elke wijziging; het is de positie van de pagina.
 	Versie int
 
+	begin   time.Time
 	laatst  time.Time
 	grootte int
 }
@@ -174,14 +175,19 @@ type Opslag struct {
 	totaal    int
 	MaxAantal int
 	MaxBytes  int
-	Verloop   time.Duration
+	Verloop   time.Duration // zonder gebruik
+	MaxDuur   time.Duration // ook bij gebruik
 	nu        func() time.Time
 }
 
 // NieuweOpslag maakt een opslag met de limieten uit het dreigingsmodel.
 func NieuweOpslag() *Opslag {
-	return &Opslag{sessies: map[string]*Sessie{}, MaxAantal: 5000, MaxBytes: 64 << 20, Verloop: 4 * time.Hour, nu: time.Now}
+	return &Opslag{sessies: map[string]*Sessie{}, MaxAantal: 5000, MaxBytes: 64 << 20, Verloop: 4 * time.Hour,
+		MaxDuur: 12 * time.Hour, nu: time.Now}
 }
+
+// MaxHerhaal is hoe vaak een vraag bij oefenen hoogstens terugkomt.
+const MaxHerhaal = 2
 
 // Grootte schat het geheugen van een sessie, met elk vakje op zijn maximum.
 func Grootte(s *Sessie) int {
@@ -203,8 +209,12 @@ func Grootte(s *Sessie) int {
 		tel(v)
 	}
 	if s.Oefen != nil {
+		// Een fout beantwoorde vraag komt tot twee keer terug in de rij
+		// (paginas, controleer). Reken die herhalingen nu al mee.
 		for _, v := range s.Oefen.Rij {
-			tel(v)
+			for range MaxHerhaal + 1 - v.Item.Herhaal {
+				tel(v)
+			}
 		}
 	}
 	if s.Kaart != nil {
@@ -229,7 +239,7 @@ func (o *Opslag) Bewaar(s *Sessie) error {
 	if len(o.sessies) >= o.MaxAantal || o.totaal+g > o.MaxBytes {
 		return ErrVol
 	}
-	s.ID, s.laatst, s.grootte = id, o.nu(), g
+	s.ID, s.begin, s.laatst, s.grootte = id, o.nu(), o.nu(), g
 	o.sessies[id] = s
 	o.totaal += g
 	return nil
@@ -243,7 +253,7 @@ func (o *Opslag) Haal(id string) *Sessie {
 	if s == nil {
 		return nil
 	}
-	if o.nu().Sub(s.laatst) > o.Verloop {
+	if o.verlopen(s) {
 		o.verwijder(id)
 		return nil
 	}
@@ -263,10 +273,16 @@ func (o *Opslag) verwijder(id string) {
 	delete(o.sessies, id)
 }
 
+// verlopen meldt of s te lang niet gebruikt is of te oud is.
+func (o *Opslag) verlopen(s *Sessie) bool {
+	nu := o.nu()
+	return nu.Sub(s.laatst) > o.Verloop || nu.Sub(s.begin) > o.MaxDuur
+}
+
 // ruimOp gooit verlopen sessies weg. Aanroepen met o.mu.
 func (o *Opslag) ruimOp() {
 	for id, s := range o.sessies {
-		if o.nu().Sub(s.laatst) > o.Verloop {
+		if o.verlopen(s) {
 			o.verwijder(id)
 		}
 	}

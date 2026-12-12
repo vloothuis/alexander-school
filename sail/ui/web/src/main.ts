@@ -9,16 +9,14 @@ import "@sourcehaven/halyard-components/style.css";
 const base = new URL("/api/halyard", location.href).href;
 
 // rela weigert een /api/-verzoek zonder Origin of Referer. Een browser laat
-// Origin weg bij een GET op dezelfde origin, dus de Referer moet er altijd zijn.
-const fetchMetOrigin: typeof fetch = (input, init) => {
-  const headers = new Headers(init?.headers);
-  headers.set("Origin", location.origin);
-  return globalThis.fetch(input, { ...init, headers, credentials: "same-origin", referrerPolicy: "same-origin" });
-};
+// Origin weg bij een GET op dezelfde origin en laat een script hem niet
+// zetten, dus de Referer moet er altijd zijn.
+const fetchMetReferer: typeof fetch = (input, init) =>
+  globalThis.fetch(input, { ...init, credentials: "same-origin", referrerPolicy: "same-origin" });
 
 const app = document.querySelector("halyard-app")!;
 app.renderers = registerComponents(new Renderers());
-app.fetch = fetchMetOrigin;
+app.fetch = fetchMetReferer;
 // Een plaatje in Markdown of op een flashcard is een pad op de server.
 app.asset = (path: string) => base + path;
 app.server = base;

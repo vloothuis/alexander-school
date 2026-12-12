@@ -208,11 +208,15 @@ leest. Hij draait altijd achter een reverse proxy:
   `-allowed-origin` voor het publieke adres;
 - de proxy laat van `/api/` alleen `/api/halyard/` door, zodat de
   rest van de rela-API dicht blijft; andere paden zijn de webclient;
-- de proxy heeft een limiet per IP-adres en logt geen querystrings;
-- de app stuurt `Referrer-Policy: same-origin`.
+- de proxy heeft een limiet per IP-adres en logt geen querystrings.
+
+De proxy hoort bij de beheerder van de server; zijn configuratie staat niet
+in deze repo. De app zelf stuurt niets door: hij hangt alleen zijn routes
+onder `/api/halyard/`. De app stuurt `Referrer-Policy: same-origin`.
 
 Buiten loopback weigert rela verzoeken aan `/api/halyard/` zonder
-`Origin`. Alleen de webclient werkt dus; de TUI- en Swift-clients niet. Leerlingen gebruiken hem zonder account. Docenten beheren de vragen
+`Origin` of `Referer`. Alleen de webclient werkt dus; de TUI- en
+Swift-clients niet. Leerlingen gebruiken hem zonder account. Docenten beheren de vragen
 in git of met rela-sail op hun eigen computer.
 
 **Bezittingen.** De vragen en antwoorden (niet geheim, wel liever niet
@@ -221,20 +225,20 @@ rela-project.
 
 | Dreiging | Maatregel |
 |---|---|
-| Een leerling past vragen aan via `/api/v1`. | De server draait met `-read-only`. rela weigert dan elke schrijfactie. De app schrijft zelf nooit naar rela. |
+| Een leerling past vragen aan via `/api/v1`. | `oefentoets` start niet zonder `-read-only` (getest in `cmd/oefentoets`). rela weigert dan elke schrijfactie. De app schrijft zelf nooit naar rela. |
 | Een leerling leest de antwoorden via `/api/v1`. | De proxy laat `/api/v1` niet door. De Halyard-pagina's bevatten het goede antwoord pas na de laatste poging. Wie de repo leest, ziet de antwoorden wel; het is een oefentoets. |
-| Veel sessies maken om het geheugen te vullen. | Hoogstens 5000 sessies en 64 MB aan antwoorden. Is het vol, dan weigert de server een nieuwe sessie; lopende sessies blijven. Een sessie verloopt na 4 uur zonder gebruik. De proxy begrenst per IP-adres. |
+| Veel sessies maken om het geheugen te vullen. | Hoogstens 5000 sessies en 64 MB. De grootte van een sessie wordt bij de start berekend met elk vakje op zijn maximum en elke oefenvraag met al zijn herhalingen, zodat een sessie daarna niet boven zijn deel groeit. Is het vol, dan weigert de server een nieuwe sessie; lopende sessies blijven. Wegdrukken van oude sessies zou een aanvaller lopende leerlingen laten weggooien. Een sessie verloopt na 4 uur zonder gebruik en hoe dan ook na 12 uur. De proxy begrenst per IP-adres. Getest in `sessie`. |
 | Veel sessies starten om de CPU te belasten met sommen. | Scripts zijn vooraf gecompileerd; hoogstens 4 sommen tegelijk, 200 ms per som. |
 | Een poging te veel door gelijktijdige verzoeken. | Een slot per sessie; de teller wordt onder het slot gecontroleerd. |
 | Een leerling past een alleen-lezen waarde aan in het verzoek. | De server kijkt na uit de sessie en negeert waarden van alleen-lezen vakjes. |
 | Grote invoer. | Halyard begrenst de body. De app begrenst per veld: open 2000 tekens, invulvak 60, som 30, volgorde 200. |
 | De sessie van een ander raden of overnemen. | Sessie-id van 128 bits. Een sessie bevat geen naam of andere persoonsgegevens, alleen antwoorden. |
-| Script-injectie via antwoorden. | Halyard-clients tonen tekst altijd als tekst; Markdown toont geen ruwe HTML. De app zet antwoorden nooit in Markdown, alleen in tekstvelden. |
+| Script-injectie via antwoorden. | Halyard-clients tonen tekst altijd als tekst; Markdown toont geen ruwe HTML. Waar de app een antwoord in Markdown terugtoont ("Jij koos: …"), gaat het eerst door `md()`: die maakt van elk regeleinde (ook `\r`, U+0085, U+2028, U+2029) een gewone regel en zet een backslash voor elk teken dat opmaak, een link of een HTML-commentaar kan beginnen. Getest in `paginas` (`TestMd`). |
 | Een sommen-script hangt of crasht. | goja draait met een tijdslimiet van 200 ms per som en zonder `require`, bestanden of netwerk. Een fout geeft een melding bij die vraag, niet een kapotte server. Scripts zijn code van docenten met schrijfrecht op de repo, net als nu. |
 | Figuren met scripts erin. | Figuren worden alleen als `<img>` geladen; een SVG in een `<img>` voert geen scripts uit. Ze komen uit de repo en staan via `MountAPI` op `/api/halyard/figuren/`; de figuur van een som staat op `/api/halyard/sessie/<id>/figuur/q<n>.svg`. Een Markdown-plaatje is een serverpad, dat de client onder `/api/halyard` laadt. De server stuurt ze met `Content-Type: image/svg+xml`, `X-Content-Type-Options: nosniff` en `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`. |
 | Figuren van sommen. | Die horen bij een sessie. Ze staan op een sessieroute onder `/api/halyard/`, met dezelfde headers. Ze bevatten alleen getallen en letters uit het script. |
 | Padtraversal bij figuren. | Namen alleen `[a-z0-9_-]+`; bestanden via `uihost.Host.Files`, dat paden buiten `custom/` weigert. |
-| Privacy. | Geen cookies, geen namen, geen opslag op schijf. Sessies verdwijnen bij een herstart. Geen externe scripts of lettertypen. |
+| Privacy. | Geen accounts, geen namen, geen cookies, geen opslag op schijf. Sessies verdwijnen bij een herstart. Geen externe scripts of lettertypen. Een sessie bevat wel vrije tekst die een leerling typt (hoogstens 2000 tekens per vraag), tot hij verloopt. De Halyard-client bewaart drie voorkeuren in `localStorage`: `halyard-theme` (licht of donker), `halyard.sidebarWidth` en `halyard.sidebarHidden`. Die zijn nodig voor de weergave en gaan niet naar de server. |
 
 **Bekend en geaccepteerd.** Wie de API leest, ziet de antwoorden. De
 server is niet geschikt voor echte, beoordeelde toetsen.
@@ -243,8 +247,9 @@ server is niet geschikt voor echte, beoordeelde toetsen.
 
 - Sessies overleven geen herstart. Een herstart of nieuwe versie stopt
   alle lopende toetsen.
-- Flashcard-voortgang over sessies heen. Nu staat die in `localStorage`;
-  in deze versie alleen binnen een sessie.
+- Flashcard-voortgang over sessies heen. In de statische versie
+  (`engine/`) staat die in `localStorage`; in deze versie alleen binnen een
+  sessie.
 - Volledig scherm.
 - Een TUI- of SwiftUI-renderer voor de nieuwe onderdelen. Die clients
   kunnen buiten loopback toch niet verbinden (zie 6).
