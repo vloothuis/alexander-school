@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" width="460" role="img" aria-label="Schema van de waterkringloop">
+    <rect width="400" height="260" fill="#eaf4fb"/>
+    <path d="M0 200 L150 200 L150 260 L0 260Z" fill="#4a86c5"/>
+    <path d="M150 200 Q220 120 280 90 L400 60 L400 260 L150 260Z" fill="#b9a47a"/>
+    <path d="M150 230 Q260 225 400 215 L400 260 L150 260Z" fill="#7fb0d8" opacity=".8"/>
+    <path d="M330 75 C300 120 250 170 150 200" stroke="#2f6fb0" stroke-width="5" fill="none"/>
+    <g fill="#fff" stroke="#999"><ellipse cx="90" cy="45" rx="45" ry="20"/><ellipse cx="300" cy="35" rx="50" ry="20"/></g>
+    <g stroke="#2f6fb0" stroke-width="2"><line x1="290" y1="58" x2="284" y2="80"/><line x1="305" y1="58" x2="299" y2="80"/><line x1="320" y1="58" x2="314" y2="80"/></g>
+    <g stroke="#e07b00" stroke-width="2" fill="none" marker-end="url(#pijl)"><path d="M70 190 L80 75"/><path d="M220 140 L230 75"/></g>
+    <path d="M140 45 L245 35" stroke="#555" stroke-width="2" marker-end="url(#pijl)"/>
+    <g stroke="#2f6fb0" stroke-width="2" marker-end="url(#pijl)"><path d="M330 125 L330 185"/></g>
+    <circle cx="228" cy="132" r="9" fill="#3c8c3c"/><rect x="226" y="140" width="4" height="12" fill="#6b4b2a"/>
+    <defs><marker id="pijl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555"/></marker></defs>
+    <line x1="76" y1="130" x2="25" y2="120" stroke="#222" stroke-width="1.2"/>
+      <circle cx="76" cy="130" r="2.5" fill="#222"/>
+      <circle cx="25" cy="120" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="25" y="124.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">1</text> <line x1="190" y1="40" x2="190" y2="12" stroke="#222" stroke-width="1.2"/>
+      <circle cx="190" cy="40" r="2.5" fill="#222"/>
+      <circle cx="190" cy="12" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="190" y="16.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">2</text> <line x1="305" y1="72" x2="370" y2="95" stroke="#222" stroke-width="1.2"/>
+      <circle cx="305" cy="72" r="2.5" fill="#222"/>
+      <circle cx="370" cy="95" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="370" y="99.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">3</text>
+    <line x1="330" y1="160" x2="375" y2="175" stroke="#222" stroke-width="1.2"/>
+      <circle cx="330" cy="160" r="2.5" fill="#222"/>
+      <circle cx="375" cy="175" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="375" y="179.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">4</text> <line x1="300" y1="230" x2="360" y2="245" stroke="#222" stroke-width="1.2"/>
+      <circle cx="300" cy="230" r="2.5" fill="#222"/>
+      <circle cx="360" cy="245" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="360" y="249.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">5</text> <line x1="226" y1="108" x2="175" y2="100" stroke="#222" stroke-width="1.2"/>
+      <circle cx="226" cy="108" r="2.5" fill="#222"/>
+      <circle cx="175" cy="100" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="175" y="104.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">6</text> <line x1="172" y1="181" x2="180" y2="225" stroke="#222" stroke-width="1.2"/>
+      <circle cx="172" cy="181" r="2.5" fill="#222"/>
+      <circle cx="180" cy="225" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="180" y="229.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">7</text> <line x1="60" y1="230" x2="25" y2="245" stroke="#222" stroke-width="1.2"/>
+      <circle cx="60" cy="230" r="2.5" fill="#222"/>
+      <circle cx="25" cy="245" r="11" fill="#fff" stroke="#222" stroke-width="1.5"/>
+      <text x="25" y="249.5" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">8</text>
+  </svg>

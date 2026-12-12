@@ -1,0 +1,142 @@
+# Beheer van de toetsen in rela-sail (of rela-deck). De leerling ziet dit niet;
+# die gebruikt de app in sail/. Zie sail/ONTWERP.md.
+version: "1.0"
+app:
+  name: "Oefentoetsen"
+  description: "Vragen, onderdelen en begrippen van de oefentoetsen"
+
+forms:
+  toets:
+    entity_type: toets
+    title: "Toets"
+    fields:
+      - { property: titel, label: "Titel", required: true }
+      - { property: ondertitel, label: "Ondertitel" }
+      - { property: periode, label: "Periode", span: 4 }
+      - { property: vak, label: "Vak", span: 4 }
+      - { property: kleur, label: "Kleur", span: 4 }
+      - { property: spelling, label: "Spelling", span: 4 }
+      - { property: script, label: "Sommen-script", span: 4 }
+      - { property: volgorde, label: "Volgorde", span: 4 }
+      - { property: bronnen, label: "Bronnen" }
+  onderdeel:
+    entity_type: onderdeel
+    title: "Onderdeel"
+    fields:
+      - { property: titel, label: "Titel", required: true }
+      - { property: sleutel, label: "Sleutel", span: 6, required: true }
+      - { property: volgorde, label: "Volgorde", span: 6 }
+    relations:
+      - { relation: in_toets, label: "Toets", target_type: toets }
+  vraag:
+    entity_type: vraag
+    title: "Vraag"
+    fields:
+      - { property: soort, label: "Soort", span: 4, required: true }
+      - { property: onderwerp, label: "Onderwerp", span: 4 }
+      - { property: volgorde, label: "Volgorde", span: 4 }
+      - { property: tekst, label: "Vraag" }
+      - { property: juist, label: "Juiste antwoord" }
+      - { property: fout, label: "Foute antwoorden" }
+      - { property: aantal, label: "Aantal", span: 4 }
+      - { property: spelling, label: "Spelling", span: 4 }
+      - { property: figuur, label: "Figuur", span: 4 }
+      - { property: groepen, label: "Begrippen (open vraag)" }
+      - { property: model, label: "Voorbeeldantwoord" }
+      - { property: paren, label: "Paren (koppelen)" }
+      - { property: stappen, label: "Stappen (volgorde)" }
+      - { property: vakjes, label: "Vakjes (invullen)" }
+      - { property: labels, label: "Labels (figuur)" }
+      - { property: wat, label: "Wat (label)", span: 6 }
+      - { property: vraagnummers, label: "Vraagnummers (label)", span: 6 }
+      - { property: generator, label: "Som" }
+      - { property: hint, label: "Hint" }
+      - { property: uitleg, label: "Uitleg" }
+      - { property: bron, label: "Bron" }
+    relations:
+      - { relation: in_onderdeel, label: "Onderdeel", target_type: onderdeel }
+  begrip:
+    entity_type: begrip
+    title: "Begrip"
+    fields:
+      - { property: term, label: "Term", required: true }
+      - { property: uitleg, label: "Uitleg", required: true }
+      - { property: figuur, label: "Figuur", span: 6 }
+      - { property: bron, label: "Bron", span: 6 }
+    relations:
+      - { relation: begrip_van, label: "Toets", target_type: toets }
+      - { relation: bij_onderdeel, label: "Onderdeel", target_type: onderdeel }
+
+lists:
+  toetsen:
+    entity_type: toets
+    title: "Toetsen"
+    columns:
+      - { property: titel, label: "Toets", link: detail }
+      - { property: periode, label: "Periode" }
+      - { property: vak, label: "Vak" }
+    sort: [{ property: volgorde }]
+    create_form: toets
+    edit_form: toets
+  onderdelen_van_toets:
+    entity_type: onderdeel
+    title: "Onderdelen"
+    columns:
+      - { property: titel, label: "Onderdeel", link: detail }
+      - { property: sleutel, label: "Sleutel" }
+      - { property: volgorde, label: "Volgorde" }
+    sort: [{ property: volgorde }]
+    create_form: onderdeel
+    edit_form: onderdeel
+  vragen_van_onderdeel:
+    entity_type: vraag
+    title: "Vragen"
+    columns:
+      - { property: tekst, label: "Vraag", link: detail }
+      - { property: soort, label: "Soort" }
+      - { property: onderwerp, label: "Onderwerp" }
+    sort: [{ property: volgorde }]
+    create_form: vraag
+    edit_form: vraag
+  begrippen_van_toets:
+    entity_type: begrip
+    title: "Begrippen"
+    columns:
+      - { property: term, label: "Term", link: detail }
+      - { property: uitleg, label: "Uitleg" }
+      - { relation: bij_onderdeel, label: "Onderdeel" }
+    sort: [{ property: volgorde }]
+    create_form: begrip
+    edit_form: begrip
+  vragen:
+    entity_type: vraag
+    title: "Alle vragen"
+    columns:
+      - { property: tekst, label: "Vraag", link: detail }
+      - { property: soort, label: "Soort" }
+      - { relation: in_onderdeel, label: "Onderdeel" }
+    sort: [{ property: volgorde }]
+    create_form: vraag
+    edit_form: vraag
+
+pages:
+  toets:
+    entity_type: toets
+    label: Toets
+    tabs:
+      - { id: onderdelen, label: "Onderdelen", list: onderdelen_van_toets, scope: { relation: in_toets, direction: incoming } }
+      - { id: begrippen, label: "Begrippen", list: begrippen_van_toets, scope: { relation: begrip_van, direction: incoming } }
+  onderdeel:
+    entity_type: onderdeel
+    label: Onderdeel
+    tabs:
+      - { id: vragen, label: "Vragen", list: vragen_van_onderdeel, scope: { relation: in_onderdeel, direction: incoming } }
+
+navigation:
+  - group: "Toetsen"
+    items_from: { list: toetsen, page: toets, create: true }
+  - group: "Meer"
+    items:
+      - { label: "Alle toetsen", list: toetsen }
+      - { label: "Alle vragen", list: vragen }
+      - { label: "Zoeken", search: true }

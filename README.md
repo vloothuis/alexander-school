@@ -3,6 +3,9 @@
 Oefentoetsen die in de browser werken, zonder server en zonder account.
 Live: https://vloothuis.github.io/alexander-school/
 
+Er is ook een versie op rela en Halyard, met een server: zie
+[sail/README.md](sail/README.md). De vragen daarvan staan in `toetsen/`.
+
 ## Mappen
 
 | Map | Inhoud |
@@ -15,6 +18,8 @@ Live: https://vloothuis.github.io/alexander-school/
 | `periode-2/engels-woordjes/` | Engels 2V Purple (New Interface 3V), Unit 3 en 4: woordjes. De vragen worden gemaakt uit de woordenlijst. |
 | `periode-2/engels-grammatica/` | Engels 2V Purple, Unit 3 en 4: grammatica uit de Checkbooks. |
 | `periode-2/engels-werkwoorden/` | Engels: onregelmatige werkwoorden. De vragen worden gemaakt uit een tabel. |
+| `toetsen/` | Dezelfde toetsen als rela-project, voor de versie in `sail/`. |
+| `sail/` | De versie op rela en Halyard: server, webclient en omzetscript. |
 
 ## Een nieuwe toets maken
 

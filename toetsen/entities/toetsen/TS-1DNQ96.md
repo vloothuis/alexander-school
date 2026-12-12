@@ -1,0 +1,37 @@
+---
+id: TS-1DNQ96
+type: toets
+titel: "Oefentoets Aardrijkskunde periode 2"
+ondertitel: "Exogene processen en het landschap van Nederland"
+periode: "Periode 2"
+vak: "Aardrijkskunde"
+kleur: "#3d6b35"
+volgorde: 2
+bronnen:
+  - sleutel: "kring"
+    tekst: "Presentatie exogene processen, dia 24-25 en 42 (kringlopen)"
+  - sleutel: "verw"
+    tekst: "Theorie Exogene processen, B83-84 (verwering)"
+  - sleutel: "eros"
+    tekst: "Theorie Exogene processen, B85-86 (erosie en sedimentatie)"
+  - sleutel: "glac"
+    tekst: "Theorie Exogene processen, B87-88 (gletsjers)"
+  - sleutel: "riv"
+    tekst: "Theorie Exogene processen, B89-90 (rivieren)"
+  - sleutel: "kust"
+    tekst: "Theorie Exogene processen, B91 (kustvormen)"
+  - sleutel: "wind"
+    tekst: "Theorie Exogene processen, B92 (wind)"
+  - sleutel: "inl"
+    tekst: "Boekje Landschap rond Hageveld, blz. 1 (inleiding)"
+  - sleutel: "pleis"
+    tekst: "Boekje Landschap rond Hageveld, blz. 1-5 (Pleistoceen)"
+  - sleutel: "holo"
+    tekst: "Boekje Landschap rond Hageveld, blz. 6-7 (Holoceen)"
+  - sleutel: "veen"
+    tekst: "Boekje Landschap rond Hageveld, blz. 8-10 (cultuurhistorie en laagveen)"
+  - sleutel: "klei"
+    tekst: "Boekje Landschap rond Hageveld, blz. 11-13 (zeeklei)"
+  - sleutel: "duin"
+    tekst: "Boekje Landschap rond Hageveld, blz. 14-18 (duinen)"
+---

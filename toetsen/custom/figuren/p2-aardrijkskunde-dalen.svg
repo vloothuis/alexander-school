@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 170" width="440" role="img" aria-label="Twee dalen in doorsnede, A en B">
+    <path d="M10 30 L80 150 L100 150 L170 30 L190 30 L190 165 L10 165Z" fill="#a98d63"/>
+    <path d="M80 150 L100 150 L95 158 L85 158Z" fill="#4a86c5"/>
+    <path d="M220 30 C228 120 240 150 300 150 C360 150 372 120 380 30 L390 30 L390 165 L210 165 L210 30Z" fill="#a98d63"/>
+    <path d="M222 30 C230 118 240 142 300 142 C360 142 370 118 378 30Z" fill="#dfeef8" stroke="#7aa" stroke-dasharray="4 3"/>
+    <text x="85" y="20" font-size="16" font-weight="bold">A</text><text x="295" y="20" font-size="16" font-weight="bold">B</text>
+  </svg>

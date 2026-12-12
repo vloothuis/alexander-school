@@ -1,0 +1,83 @@
+# Oefentoetsen op rela en Halyard
+
+Deze map is een tweede versie van de oefentoetsen. De vragen staan in een
+rela-project (`../toetsen/`). Een eigen Go-server toont ze met Halyard. Het
+ontwerp, de afweging over rela-sail en het dreigingsmodel staan in
+[ONTWERP.md](ONTWERP.md).
+
+De statische versie in de hoofdmap blijft werken. Beide versies lezen niet
+elkaars bestanden: het omzetscript zet de statische toetsen één keer om naar
+rela.
+
+## Mappen
+
+| Map | Inhoud |
+|---|---|
+| `cmd/oefentoets/` | De server: rela-server met onze UI. |
+| `ui/` | De UI voor rela (`uihost.UI`): de cache van de toetsen, de figuren en de webclient. |
+| `ui/web/` | De webclient: Halyard met halyard-components. |
+| `paginas/` | De Halyard-pagina's en de submits. |
+| `toets/` | Het model, het samenstellen van een toets en het nakijken van een vraag. |
+| `nakijken/` | Tekst en getallen nakijken, en de toevalsgenerator van de toetscode. |
+| `sommen/` | Voert de sommen-scripts (JavaScript) uit in goja, met grenzen. |
+| `sessie/` | De sessies van leerlingen, alleen in het geheugen. |
+| `bron/` | Leest de toetsen uit de API van rela. |
+| `omzetten/` | Zet de statische toetsen om naar `../toetsen/`. |
+
+## Bouwen
+
+Nodig: Go 1.26 en Node 22.
+
+`go.mod` en `ui/web/package.json` pinnen rela, Halyard en
+halyard-components op een commit. Bouw de webclient en de server:
+
+```bash
+(cd ui/web && npm ci && npm run build) && go build -o bin/oefentoets ./cmd/oefentoets
+```
+
+Wil je tegen lokale checkouts bouwen, kopieer dan `go.work.example`
+naar `go.work` en pas de paden aan.
+
+De webclient komt in `ui/web/dist/` en zit daarna in het programma.
+
+## Draaien
+
+```bash
+bin/oefentoets --project="$PWD/../toetsen" --port=8080 --read-only
+```
+
+Open http://localhost:8080. Zet de server publiek altijd achter een reverse
+proxy (zie ONTWERP.md, hoofdstuk 6).
+
+Docenten bewerken de vragen met rela-sail of rela-deck op hetzelfde project.
+`../toetsen/data-entry.yaml` beschrijft de formulieren. De server leest
+wijzigingen binnen een minuut.
+
+## Testen
+
+```bash
+go test github.com/vloothuis/alexander-school/sail/...
+```
+
+Gebruik het volledige pad: met `go.work` test `./...` ook rela en Halyard.
+
+## Omzetten
+
+Vanuit de hoofdmap van de repo:
+
+```bash
+rm -rf toetsen/entities toetsen/relations toetsen/custom
+```
+
+```bash
+node sail/omzetten/omzetten.js
+```
+
+De id's zijn vast per vraag, dus opnieuw omzetten geeft dezelfde bestanden.
+Controleer het resultaat met `rela analyze all` in `toetsen/`.
+
+## Licenties
+
+De server bevat rela, dat onder de AGPL-3.0 valt. Wie de server aan
+anderen aanbiedt, moet hun de broncode aanbieden; deze repo is openbaar.
+Halyard en halyard-components vallen onder de MIT-licentie.
