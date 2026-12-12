@@ -466,7 +466,6 @@ func nakijken(s *sessie.Sessie) {
 	s.Nagekeken = true
 }
 
-// foutOpnieuw maakt een nieuwe sessie met alleen de vragen die niet goed waren.
 // bewaarFout is de melding bij een fout uit Opslag.Bewaar. Alleen ErrVol is
 // voor de leerling; een andere fout is intern.
 func bewaarFout(err error) string {
@@ -476,6 +475,7 @@ func bewaarFout(err error) string {
 	return "Er ging iets mis. Probeer het opnieuw."
 }
 
+// foutOpnieuw maakt een nieuwe sessie met alleen de vragen die niet goed waren.
 func (p *Provider) foutOpnieuw(s *sessie.Sessie) (*halyard.Outcome, error) {
 	n := &sessie.Sessie{ToetsID: s.ToetsID, Modus: sessie.ModusToets, Code: s.Code, Delen: s.Delen, Max: s.Max}
 	for _, v := range s.Vragen {

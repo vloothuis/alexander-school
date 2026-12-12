@@ -75,3 +75,9 @@ node sail/omzetten/omzetten.js
 
 De id's zijn vast per vraag, dus opnieuw omzetten geeft dezelfde bestanden.
 Controleer het resultaat met `rela analyze all` in `toetsen/`.
+
+## Licenties
+
+De server bevat rela, dat onder de AGPL-3.0 valt. Wie de server aan
+anderen aanbiedt, moet hun de broncode aanbieden; deze repo is openbaar.
+Halyard en halyard-components vallen onder de MIT-licentie.
