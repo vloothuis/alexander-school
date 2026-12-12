@@ -19,6 +19,7 @@ Er is ook een versie op rela en Halyard, met een server: zie
 | `periode-2/engels-grammatica/` | Engels 2V Purple, Unit 3 en 4: grammatica uit de Checkbooks. |
 | `periode-2/engels-werkwoorden/` | Engels: onregelmatige werkwoorden. De vragen worden gemaakt uit een tabel. |
 | `periode-2/frans/` | Frans Chapitre 1 (Grandes Lignes): woorden, lidwoorden, voornaamwoorden, avoir, être, donner en de ontkenning. |
+| `periode-2/nederlands/` | Nederlands (KERN): woordsoorten en zinsdelen benoemen, met de oefenbladen A5 en B5. |
 | `toetsen/` | Dezelfde toetsen als rela-project, voor de versie in `sail/`. |
 | `sail/` | De versie op rela en Halyard: server, webclient en omzetscript. |
 
