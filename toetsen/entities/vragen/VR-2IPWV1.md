@@ -1,0 +1,37 @@
+---
+id: VR-2IPWV1
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"choisis\"?"
+bron: "oyv"
+uitleg: "choisis = kies."
+juist: "kies"
+fout:
+  - tekst: "het Frans"
+  - tekst: "de docent"
+  - tekst: "de opdracht"
+  - tekst: "ja"
+  - tekst: "nee"
+  - tekst: "hallo, goedendag"
+  - tekst: "tot ziens"
+  - tekst: "heel goed"
+  - tekst: "bedankt"
+  - tekst: "het is"
+  - tekst: "luister"
+  - tekst: "kijk naar"
+  - tekst: "lees"
+  - tekst: "schrijf"
+  - tekst: "spreek"
+  - tekst: "pak, neem"
+  - tekst: "open"
+  - tekst: "sluit"
+  - tekst: "zoek"
+  - tekst: "herhaal"
+  - tekst: "geef antwoord"
+  - tekst: "het boek"
+  - tekst: "de computer"
+  - tekst: "de pen"
+  - tekst: "de school"
+onderwerp: "oyv-20"
+volgorde: 200
+---

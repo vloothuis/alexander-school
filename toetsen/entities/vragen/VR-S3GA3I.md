@@ -1,0 +1,37 @@
+---
+id: VR-S3GA3I
+type: vraag
+soort: "mc"
+tekst: "Wat betekent \"réponds\"?"
+bron: "oyv"
+uitleg: "réponds = geef antwoord."
+juist: "geef antwoord"
+fout:
+  - tekst: "het Frans"
+  - tekst: "de docent"
+  - tekst: "de opdracht"
+  - tekst: "ja"
+  - tekst: "nee"
+  - tekst: "hallo, goedendag"
+  - tekst: "tot ziens"
+  - tekst: "heel goed"
+  - tekst: "bedankt"
+  - tekst: "het is"
+  - tekst: "luister"
+  - tekst: "kijk naar"
+  - tekst: "lees"
+  - tekst: "schrijf"
+  - tekst: "spreek"
+  - tekst: "pak, neem"
+  - tekst: "open"
+  - tekst: "sluit"
+  - tekst: "zoek"
+  - tekst: "kies"
+  - tekst: "herhaal"
+  - tekst: "het boek"
+  - tekst: "de computer"
+  - tekst: "de pen"
+  - tekst: "de school"
+onderwerp: "oyv-22"
+volgorde: 220
+---

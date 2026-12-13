@@ -18,6 +18,8 @@ Er is ook een versie op rela en Halyard, met een server: zie
 | `periode-2/engels-woordjes/` | Engels 2V Purple (New Interface 3V), Unit 3 en 4: woordjes. De vragen worden gemaakt uit de woordenlijst. |
 | `periode-2/engels-grammatica/` | Engels 2V Purple, Unit 3 en 4: grammatica uit de Checkbooks. |
 | `periode-2/engels-werkwoorden/` | Engels: onregelmatige werkwoorden. De vragen worden gemaakt uit een tabel. |
+| `periode-2/frans/` | Frans Chapitre 1 (Grandes Lignes): woorden, lidwoorden, voornaamwoorden, avoir, être, donner en de ontkenning. |
+| `periode-2/nederlands/` | Nederlands (KERN): woordsoorten en zinsdelen benoemen, met de oefenbladen A5 en B5. |
 | `toetsen/` | Dezelfde toetsen als rela-project, voor de versie in `sail/`. |
 | `sail/` | De versie op rela en Halyard: server, webclient en omzetscript. |
 
@@ -97,7 +99,7 @@ In `v`, de vakjes en de uitwerking wordt `x_top` geschreven als x met `top` eron
 
 ### Invulvragen
 
-Een `vervoeg`-vraag heeft tekstvakjes. Elk vakje is `{ voor, juist, na }`. `juist` is één goed antwoord of een lijst met alle goede antwoorden; het eerste wordt getoond. Optioneel: `uitleg` en `hint`.
+Een `vervoeg`-vraag heeft tekstvakjes. Met `tekens` naast `titel` krijgt elke invulvraag knoppen voor tekens die lastig te typen zijn, zoals `tekens: ["é", "è", "ç"]`. Een knop zet het teken in het vakje waar de cursor staat. Elk vakje is `{ voor, juist, na }`. `juist` is één goed antwoord of een lijst met alle goede antwoorden; het eerste wordt getoond. Optioneel: `uitleg` en `hint`.
 
 ```js
 { type: "vervoeg", v: "Vul de vormen in van: to burn", uitleg: "to burn – burned/burnt – burned/burnt",
@@ -162,6 +164,7 @@ Open daarna http://localhost:8000/.
 - **Wat er is:** statische bestanden op GitHub Pages. Er is geen server-code, geen login, en er worden geen antwoorden opgeslagen of verstuurd.
 - **Invoer:** antwoorden van leerlingen en de parameter `?code=`. De engine toont alle tekst via escaping, zodat invoer geen HTML of scripts kan toevoegen.
 - **Antwoorden bij invulvragen** worden alleen vergeleken met de goede antwoorden en altijd ge-escapet getoond. Een vakje neemt maximaal 60 tekens.
+- **Tekenknoppen** (`tekens`) zetten alleen vaste tekens uit het vragenbestand in een vakje. Ze worden ge-escapet getoond en houden zich aan de maximale lengte.
 - **Antwoorden bij sommen** worden alleen met vaste patronen als getal gelezen, nooit uitgevoerd als code Een vakje neemt maximaal 30 tekens; alles wat geen getal is, telt als fout.
 - **Figuren bij sommen** (`svg`) zet de engine zonder escaping in de pagina. De som bouwt ze zelf uit getallen en letters; er komt geen invoer van de leerling in.
 - **Vragenbestanden** zijn code. Alleen mensen met schrijfrecht op de repo kunnen ze aanpassen.
