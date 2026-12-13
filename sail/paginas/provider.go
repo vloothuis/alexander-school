@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/vloothuis-lieuwes/halyard-components/go/vocab"
 	halyard "github.com/vloothuis-lieuwes/halyard/go"
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 	"github.com/vloothuis-lieuwes/halyard/go/server"
@@ -134,7 +135,7 @@ func startscherm(t *toets.Toets, path string, q url.Values, caps manifest.Caps) 
 	if !slices.Contains(modi, modus) {
 		modus = "toets"
 	}
-	b.veld("in:modus", "Wat wil je doen?", halyard.Props{"name": "modus", "input": "choice", "required": true, "value": modus,
+	b.veld("in:modus", "Wat wil je doen?", halyard.Props{"name": "modus", "input": vocab.InputRadio, "required": true, "value": modus,
 		"choices": keuzes(modi, labels)}, "")
 	var sl, tl []string
 	for _, o := range t.Onderdelen {
@@ -323,6 +324,7 @@ func nieuweRonde(k *sessie.Kaarten) {
 	k.Stapel = rand.Perm(len(k.Alle))
 	slices.SortStableFunc(k.Stapel, func(a, b int) int { return k.Bakje(k.Alle[a].Term) - k.Bakje(k.Alle[b].Term) })
 	k.Gedaan = 0
+	k.Beurt++
 }
 
 // sessieSubmit verwerkt een submit op een sessiepagina, onder het slot van
@@ -348,6 +350,10 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 		if problem.Code == halyard.CodeUnknownAction && (naam == actieBewaar || naam == actieControleer) {
 			// Een late klik: de vraag is klaar en heeft geen acties meer.
 			problem.Detail = "Deze vraag is al nagekeken."
+		}
+		if problem.Code == halyard.CodeUnknownAction && (naam == "wist" || naam == "niet") {
+			// Een tweede tik, of een kaart in een ander tabblad.
+			problem.Detail = "Deze kaart heb je al gehad."
 		}
 		return &halyard.Outcome{Outcome: halyard.Refused, Refused: []halyard.Problem{*problem}}, nil
 	}
@@ -384,13 +390,14 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 		out = &halyard.Outcome{Outcome: halyard.Stored}
 	case "wist", "niet":
 		s.Kaart.Volgende(naam == "wist")
-		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: "kaart"}
+		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: kaartID(s.Kaart)}
 	case "andersom":
 		s.Kaart.Andersom = !s.Kaart.Andersom
+		s.Kaart.Beurt++
 		out = &halyard.Outcome{Outcome: halyard.Stored}
 	case "ronde":
 		nieuweRonde(s.Kaart)
-		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: "kaart"}
+		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: kaartID(s.Kaart)}
 	case "wis":
 		s.Kaart.Bakjes = map[string]int{}
 		nieuweRonde(s.Kaart)

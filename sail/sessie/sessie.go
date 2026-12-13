@@ -102,6 +102,10 @@ type Kaarten struct {
 	Bakjes   map[string]int // per term: 0 tot 5
 	Gedaan   int
 	Andersom bool
+	// Beurt telt elke getoonde kaart in de sessie. Het blok-id van de kaart
+	// bevat hem, dus een tweede tik op een oude kaart wordt geweigerd, en de
+	// volgende kaart begint altijd op de voorkant.
+	Beurt int
 }
 
 // Bakje geeft het bakje van een term.
@@ -132,6 +136,7 @@ func (k *Kaarten) Volgende(wist bool) {
 	}
 	k.Stapel = k.Stapel[1:]
 	k.Gedaan++
+	k.Beurt++
 	if !wist {
 		plek := min(3, len(k.Stapel))
 		k.Stapel = append(k.Stapel[:plek], append([]int{nu}, k.Stapel[plek:]...)...)

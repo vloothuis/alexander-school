@@ -20,6 +20,7 @@ entities:
       kleur: { label: Kleur, type: string, description: "Hoofdkleur als #rrggbb." }
       spelling: { label: Spelling, type: spelling, description: "Standaard voor open vragen. Leeg: tolerant." }
       script: { label: Sommen-script, type: string, description: "Bestand in custom/sommen/, zonder .js." }
+      tekens: { label: Tekens, type: string, description: "Knoppen bij een invulvraag, voor tekens die lastig te typen zijn. Gescheiden door spaties: é è ç." }
       volgorde: { label: Volgorde, type: integer }
       bronnen:
         type: rows

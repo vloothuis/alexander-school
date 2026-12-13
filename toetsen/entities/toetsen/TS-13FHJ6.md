@@ -8,6 +8,7 @@ vak: "Frans"
 kleur: "#1d4e9e"
 spelling: "streng"
 volgorde: 7
+tekens: "é è ê à â ç ô î û ë ï œ"
 bronnen:
   - sleutel: "oyv"
     tekst: "On y va, Apprendre: Vocabulaire & phrases-clés (blz. 16–17)"

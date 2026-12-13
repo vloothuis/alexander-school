@@ -54,7 +54,7 @@ In halyard-components komen twee nieuwe onderdelen (zie 5).
 
 | Type | Belangrijkste velden | Relaties |
 |---|---|---|
-| `toets` | titel, ondertitel, kleur, spelling, periode, `bronnen` (rows: sleutel, tekst), `script` (naam van een sommen-script) | |
+| `toets` | titel, ondertitel, kleur, spelling, periode, `tekens` (knoppen bij invulvragen, zoals `é è ç`), `bronnen` (rows: sleutel, tekst), `script` (naam van een sommen-script) | |
 | `onderdeel` | titel, sleutel, volgorde | `in_toets` naar toets |
 | `vraag` | soort (mc, open, koppel, volgorde, vervoeg, label, som), onderwerp, volgorde, tekst, en per soort de velden hieronder | `in_onderdeel` naar onderdeel |
 | `begrip` | term, uitleg, figuur, bron | `begrip_van` naar toets, optioneel `bij_onderdeel` naar onderdeel |
@@ -119,6 +119,11 @@ en de goede antwoorden. Geen verwijzingen naar rela. Past een docent een
 vraag aan tijdens een toets, dan verandert er niets voor de leerling. Verder
 bevat een sessie de antwoorden, het aantal pogingen en de bakjes van de
 flashcards. Het sessie-id is 128 bits uit `crypto/rand`.
+
+Elke getoonde flashcard heeft een eigen blok-id (`kaart-<beurt>`). Een
+tweede tik op een oude kaart krijgt daardoor `unknown_action` en verandert
+niets. De volgende kaart begint altijd op de voorkant, ook als het dezelfde
+kaart is.
 
 Elke sessie heeft een slot (mutex). Een poging telt alleen als de teller
 nog klopt, dus een dubbele klik of twee tabbladen geven geen derde poging.
@@ -236,7 +241,7 @@ dit ene antwoord fout is, staat al vast en is al gezegd in de feedback.
 Bestaande onderdelen dekken het meeste: koppelen met `choice`, open vragen met `longtext`, invulvragen en sommen met `text`,
 feedback met `text@1` en `tone@1`, figuren als Markdown-plaatje.
 
-Drie dingen ontbreken:
+Vier dingen ontbreken:
 
 1. **Invoertype `halyard-components.order`**: zet keuzes in volgorde. Dit
    is de tijdlijn uit de oefenmodus: tik de stappen aan in de goede
@@ -251,7 +256,8 @@ Drie dingen ontbreken:
 2. **Blok `flashcard@1`**: een kaart met een voorkant en een achterkant
    (Markdown), en optioneel een plaatje op de achterkant. Omdraaien gebeurt
    in de client, zonder verzoek aan de server. "Wist ik" en "Nog niet" zijn
-   gewone acties op het blok. Een plaatje volgt de regels van `thumb@1`:
+   gewone acties op het blok. Ze staan er pas na het omdraaien. De webclient,
+   de iOS-app en de terminal tekenen de kaart. Een plaatje volgt de regels van `thumb@1`:
    alleen een pad op de server. Terugval: `halyard.entry@1` met de
    voorkant als label en de achterkant als veld. Een client zonder dit
    blok toont de achterkant dus direct; dat is acceptabel voor oefenen.
@@ -267,14 +273,19 @@ Drie dingen ontbreken:
    app zet de letters niet in `help`: alleen de webclient komt langs de
    Origin-controle (hoofdstuk 6).
 
+4. **Invoertype `halyard-components.keys`**: een tekstvak met een knop per
+   teken, zoals é en ç. De app gebruikt het bij invulvragen van een toets met
+   `tekens`. Een knop zet het teken bij de cursor en bewaart niets. iOS en de
+   terminal tonen een gewoon tekstvak: hun toetsenborden hebben die tekens.
+
 De review stelde voor om de flashcard te maken met een ingeklapte
 `group@1`. Dat kan, maar dan ontbreken het omdraaien als één kaart, de
 toetsen (spatie draait om) en "Wist ik"/"Nog niet" pas na het omdraaien.
 Daarom wel een eigen blok.
 
 Elk onderdeel krijgt een manifest, een stuk in `spec/vocabulary.md`, een
-fixture met terugval, een Lit-renderer en tests. Een TUI- of
-SwiftUI-renderer is niet verplicht: die clients krijgen de terugval.
+fixture met terugval, een Lit-renderer en tests. De flashcard en de
+tijdlijn hebben ook een renderer voor SwiftUI en voor de terminal.
 
 ## 6. Dreigingsmodel
 
@@ -310,6 +321,8 @@ rela-project.
 | Twee snelle klikken, of een herhaald verzoek na een verloren antwoord, gebruiken bij meerkeuze beide pogingen. | Een submit met een positie van voor de eerste poging wordt geweigerd met `stale` en verandert niets (`TestMeerkeuzeVerouderd`). Wie de positie vervalst, gebruikt alleen zijn eigen tweede poging. |
 | Het juiste antwoord lekt na de eerste foute poging. | Het oordeel goed, de uitleg en het juiste antwoord gaan pas mee als de vraag klaar is (`TestMeerkeuzeVerklaptNiets`). |
 | Een leerling past een alleen-lezen waarde aan in het verzoek. | De server kijkt na uit de sessie en negeert waarden van alleen-lezen vakjes. |
+| Een dubbele tik handelt twee flashcards af. | Elke beurt heeft een eigen blok-id; de oude actie bestaat niet meer (`TestDubbeleTikOpKaart`). |
+| `tekens` in een toets bevatten onzichtbare of heel veel tekens. | Hoogstens 30, elk één of twee zichtbare tekens. Anders krijgt de toets geen knoppen en meldt de server het (`TestTekens`). |
 | Grote invoer. | Halyard begrenst de body. De app begrenst per veld: open 2000 tekens, invulvak 60, som 30, volgorde 200. |
 | Een meerkeuzeoptie kiezen die al geprobeerd is, of een onbekende waarde sturen. | De optie staat nog in beeld, dus de server weigert haar zelf. `mcTekst` leest alleen een letter van een optie die nog niet geprobeerd is (getest). Elke andere waarde, ook de tekst van een optie, krijgt `invalid` en kost geen poging. |
 | De sessie van een ander raden of overnemen. | Sessie-id van 128 bits. Een sessie bevat geen naam of andere persoonsgegevens, alleen antwoorden. |
@@ -331,5 +344,3 @@ server is niet geschikt voor echte, beoordeelde toetsen.
   (`engine/`) staat die in `localStorage`; in deze versie alleen binnen een
   sessie.
 - Volledig scherm.
-- Een TUI- of SwiftUI-renderer voor de nieuwe onderdelen. Die clients
-  kunnen buiten loopback toch niet verbinden (zie 6).

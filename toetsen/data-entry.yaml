@@ -18,6 +18,7 @@ forms:
       - { property: spelling, label: "Spelling", span: 4 }
       - { property: script, label: "Sommen-script", span: 4 }
       - { property: volgorde, label: "Volgorde", span: 4 }
+      - { property: tekens, label: "Tekens" }
       - { property: bronnen, label: "Bronnen" }
   onderdeel:
     entity_type: onderdeel

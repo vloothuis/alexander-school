@@ -198,15 +198,20 @@ func oefenPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	}
 }
 
+// kaartID is het blok-id van de kaart van nu. Elke beurt heeft een eigen id:
+// zie sessie.Kaarten.
+func kaartID(k *sessie.Kaarten) string { return "kaart-" + strconv.Itoa(k.Beurt) }
+
 func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	k := s.Kaart
+	id := kaartID(k)
 	b.tekst("stand", "Voortgang", fmt.Sprintf("Nog %d kaarten in deze ronde · %d van %d begrippen goed gekend", len(k.Stapel), k.Gekend(), len(k.Alle)),
 		fmt.Sprintf("Nog %d kaarten in deze ronde, %d van %d begrippen goed gekend.", len(k.Stapel), k.Gekend(), len(k.Alle)), "")
 	switch {
 	case len(k.Alle) == 0:
-		b.tekst("kaart", "Geen kaarten", "Voor deze onderdelen zijn nog geen flashcards.", "Voor deze onderdelen zijn nog geen flashcards.", "")
+		b.tekst(id, "Geen kaarten", "Voor deze onderdelen zijn nog geen flashcards.", "Voor deze onderdelen zijn nog geen flashcards.", "")
 	case len(k.Stapel) == 0:
-		b.tekst("kaart", "Ronde klaar!", fmt.Sprintf("Je hebt %d kaarten bekeken.", k.Gedaan), fmt.Sprintf("Ronde klaar! Je hebt %d kaarten bekeken.", k.Gedaan), "success")
+		b.tekst(id, "Ronde klaar!", fmt.Sprintf("Je hebt %d kaarten bekeken.", k.Gedaan), fmt.Sprintf("Ronde klaar! Je hebt %d kaarten bekeken.", k.Gedaan), "success")
 		b.actie(submit("ronde", "Nog een ronde", "main"))
 	default:
 		bg := k.Alle[k.Stapel[0]]
@@ -226,11 +231,11 @@ func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			if bg.Figuur != "" {
 				props["image"], props["alt"] = "/figuren/"+bg.Figuur+".svg", "Figuur bij "+bg.Term
 			}
-			b.blok(halyard.Block{ID: "kaart", Type: vocab.TypeFlashcardV1, Label: label, Props: props, Class: "kaart"})
+			b.blok(halyard.Block{ID: id, Type: vocab.TypeFlashcardV1, Label: label, Props: props, Class: "kaart"})
 		} else {
 			// Zonder flashcard: de voorkant en de achterkant als tekst. De
 			// knoppen staan bij de voorkant, dus die krijgt de class.
-			b.tekst("kaart", label, "**"+md(voor)+"**\n\n"+md(vraag), voor, "")
+			b.tekst(id, label, "**"+md(voor)+"**\n\n"+md(vraag), voor, "")
 			b.p.Blocks[len(b.p.Blocks)-1].Class = "kaart"
 			b.tekst("achter", "Achterkant", achterMd, achter, "")
 		}
@@ -238,7 +243,7 @@ func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			b.p.Classes = map[string]halyard.Class{}
 		}
 		b.p.Classes["kaart"] = halyard.Class{Actions: []string{"niet", "wist"}}
-		scope := blokScope("kaart")
+		scope := blokScope(id)
 		b.actie(halyard.Action{ID: "niet", Kind: halyard.KindSubmit, Label: "✘ Nog niet", Scope: scope, Key: "n"})
 		b.actie(halyard.Action{ID: "wist", Kind: halyard.KindSubmit, Label: "✔ Wist ik", Weight: "main", Scope: scope, Key: "w"})
 	}

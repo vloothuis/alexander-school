@@ -895,3 +895,54 @@ func TestMeerkeuzeLetters(t *testing.T) {
 		t.Error("mcCode")
 	}
 }
+
+// Alle manieren van werken staan tegelijk in beeld, ook de flashcards.
+func TestStartschermToontAlleModi(t *testing.T) {
+	p := nieuweProvider()
+	pg := haalPagina(t, p, alleCaps(t), "/toets/TS-1")
+	for _, b := range pg.Blocks {
+		if b.ID != "in:modus" {
+			continue
+		}
+		if b.Props["input"] != vocab.InputRadio || !strings.Contains(alsJSON(t, pg), "Flashcards: begrippen leren") {
+			t.Errorf("in:modus: %v", b.Props)
+		}
+		return
+	}
+	t.Error("geen keuze van de modus")
+}
+
+// Een tweede tik op dezelfde kaart telt niet: elke beurt heeft een eigen
+// blok-id. Ook een kaart die meteen terugkomt, krijgt een nieuw id.
+func TestDubbeleTikOpKaart(t *testing.T) {
+	for naam, caps := range map[string]manifest.Caps{"alle": alleCaps(t), "basis": baseCaps(t)} {
+		for _, actie := range []string{"wist", "niet"} {
+			t.Run(naam+" "+actie, func(t *testing.T) {
+				p := nieuweProvider()
+				pg := start(t, p, caps, "kaarten")
+				var oud string
+				for _, a := range pg.Actions {
+					if a.ID == actie {
+						oud = onderwerp(a)
+					}
+				}
+				na := doe(t, p, caps, pg, actie, nil).Frame.Page
+				for _, b := range na.Blocks {
+					if b.ID == oud {
+						t.Errorf("blok %s staat er nog", oud)
+					}
+				}
+				out, err := p.Submit(context.Background(), &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actie, Subject: oud}, caps)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if out.Outcome != halyard.Refused || out.Refused[0].Code != halyard.CodeUnknownAction {
+					t.Errorf("tweede tik: %+v", out)
+				}
+				if nu := haalPagina(t, p, caps, pg.Path); nu.Position != na.Position {
+					t.Errorf("de tweede tik veranderde de sessie: positie %s na %s", nu.Position, na.Position)
+				}
+			})
+		}
+	}
+}

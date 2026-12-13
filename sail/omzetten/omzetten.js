@@ -150,7 +150,7 @@ function zetOm(t, volgorde) {
   const heeftSommen = def.secties.some(s => s.onderwerpen.some(o => (o.varianten || [o]).some(q => q.type === "som")));
   entiteit("toets", "toetsen", toetsId, {
     titel: def.titel, ondertitel: def.ondertitel, periode: t.periode, vak: t.vak, kleur: def.kleur, spelling: def.spelling, volgorde,
-    script: heeftSommen ? t.naam : undefined,
+    script: heeftSommen ? t.naam : undefined, tekens: def.tekens ? def.tekens.join(" ") : undefined,
     bronnen: Object.entries(def.bronnen || {}).map(([sleutel, tekst]) => ({ sleutel, tekst }))
   });
   const onderdelen = {};

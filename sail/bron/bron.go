@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sync/errgroup"
 
@@ -185,6 +187,10 @@ func bouw(ts, ods, vrs, bgs []rij) *toets.Catalogus {
 		for _, b := range r.rijen("bronnen") {
 			t.Bronnen[cel(b, "sleutel")] = cel(b, "tekst")
 		}
+		var err error
+		if t.Tekens, err = tekens(r.tekst("tekens")); err != nil {
+			c.Waarschuwingen = append(c.Waarschuwingen, fmt.Sprintf("toets %s: %v", r.ID, err))
+		}
 		toetsen[r.ID] = t
 		c.Toetsen = append(c.Toetsen, t)
 	}
@@ -243,6 +249,30 @@ func woord(w string) string {
 		w = w[:len(w)-1] + " "
 	}
 	return w
+}
+
+// maxTekens is het aantal tekenknoppen dat een toets mag hebben.
+const maxTekens = 30
+
+// tekens leest de tekens waarvoor een invulvraag een knop krijgt: gescheiden
+// door spaties, elk één of twee letters. Bij een fout krijgt de toets geen
+// knoppen.
+func tekens(s string) ([]string, error) {
+	uit := strings.Fields(s)
+	if len(uit) > maxTekens {
+		return nil, fmt.Errorf("meer dan %d tekens", maxTekens)
+	}
+	gezien := map[string]bool{}
+	for _, t := range uit {
+		if utf8.RuneCountInString(t) > 2 || strings.ContainsFunc(t, func(r rune) bool { return !unicode.IsPrint(r) }) {
+			return nil, fmt.Errorf("teken %q is geen teken van één of twee letters", t)
+		}
+		if gezien[t] {
+			return nil, fmt.Errorf("teken %q staat er twee keer", t)
+		}
+		gezien[t] = true
+	}
+	return uit, nil
 }
 
 func splits(s string) []string {
