@@ -16,6 +16,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
+	"github.com/vloothuis/alexander-school/sail/leerling"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/toets"
 )
@@ -28,6 +29,7 @@ type Provider struct {
 	Catalogus Catalogus
 	Opslag    *sessie.Opslag
 	Sommen    toets.Sommen
+	Login     bool // elke sessie hoort bij de leerling uit de context
 }
 
 // Shell is de shell van de app.
@@ -53,7 +55,7 @@ func (p *Provider) Page(ctx context.Context, path string, caps manifest.Caps) (*
 	}
 	switch {
 	case u.Path == "/":
-		return index(cat, caps), nil
+		return index(cat, caps, p.Login), nil
 	case len(delen) == 2 && delen[0] == "toets":
 		t := cat.Toets(delen[1])
 		if t == nil {
@@ -61,7 +63,10 @@ func (p *Provider) Page(ctx context.Context, path string, caps manifest.Caps) (*
 		}
 		return startscherm(t, path, u.Query(), caps), nil
 	case len(delen) == 2 && delen[0] == "sessie":
-		s := p.sessie(delen[1])
+		s, err := p.sessie(ctx, delen[1])
+		if err != nil {
+			return nil, err
+		}
 		if s == nil {
 			return verlopen(path, caps), nil
 		}
@@ -76,11 +81,30 @@ func (p *Provider) Page(ctx context.Context, path string, caps manifest.Caps) (*
 	return nil, server.ErrNotFound
 }
 
-func (p *Provider) sessie(id string) *sessie.Sessie {
-	if !sessie.GeldigID(id) {
-		return nil
+// sessie geeft de sessie als hij van de leerling van dit verzoek is, en
+// anders nil: voor een ander bestaat hij niet.
+func (p *Provider) sessie(ctx context.Context, id string) (*sessie.Sessie, error) {
+	l, err := leerling.Uit(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return p.Opslag.Haal(id)
+	if !sessie.GeldigID(id) {
+		return nil, nil
+	}
+	return p.Opslag.Haal(id, l.ID), nil
+}
+
+// bewaar zet een nieuwe sessie op naam van de leerling van dit verzoek, en
+// stuurt de client erheen.
+func (p *Provider) bewaar(ctx context.Context, s *sessie.Sessie) (*halyard.Outcome, error) {
+	l, err := leerling.Uit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Opslag.Bewaar(s, l.ID); err != nil {
+		return refused(halyard.CodeUnavailable, "", bewaarFout(err)), nil
+	}
+	return &halyard.Outcome{Outcome: halyard.Stored, To: "/sessie/" + s.ID}, nil
 }
 
 func verlopen(path string, caps manifest.Caps) *halyard.Page {
@@ -91,10 +115,13 @@ func verlopen(path string, caps manifest.Caps) *halyard.Page {
 	return b.p
 }
 
-func index(cat *toets.Catalogus, caps manifest.Caps) *halyard.Page {
+func index(cat *toets.Catalogus, caps manifest.Caps, login bool) *halyard.Page {
 	b := nieuw(caps, "/", "Oefentoetsen", "1")
-	b.tekst("intro", "", "Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard.",
-		"Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard.", "")
+	intro := "Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard."
+	if login {
+		intro = "Kies een toets. Je voortgang wordt nog niet bewaard."
+	}
+	b.tekst("intro", "", intro, intro, "")
 	var periode, eerste, laatste string
 	sluit := func() {
 		if eerste != "" {
@@ -238,10 +265,10 @@ func (p *Provider) Submit(ctx context.Context, sub *halyard.Submit, caps manifes
 	if err != nil {
 		return nil, err
 	}
-	return p.start(cat.Toets(delen[1]), sub)
+	return p.start(ctx, cat.Toets(delen[1]), sub)
 }
 
-func (p *Provider) start(t *toets.Toets, sub *halyard.Submit) (*halyard.Outcome, error) {
+func (p *Provider) start(ctx context.Context, t *toets.Toets, sub *halyard.Submit) (*halyard.Outcome, error) {
 	if t == nil {
 		return refused(halyard.CodeNotFound, "", "Deze toets bestaat niet meer."), nil
 	}
@@ -277,10 +304,7 @@ func (p *Provider) start(t *toets.Toets, sub *halyard.Submit) (*halyard.Outcome,
 	if err := vul(s, t, p.Sommen); err != nil {
 		return refused(halyard.CodeInvalid, "", err.Error()), nil
 	}
-	if err := p.Opslag.Bewaar(s); err != nil {
-		return refused(halyard.CodeUnavailable, "", bewaarFout(err)), nil
-	}
-	return &halyard.Outcome{Outcome: halyard.Stored, To: "/sessie/" + s.ID}, nil
+	return p.bewaar(ctx, s)
 }
 
 // vul stelt de vragen of kaarten van een nieuwe sessie samen.
@@ -330,7 +354,10 @@ func nieuweRonde(k *sessie.Kaarten) {
 // sessieSubmit verwerkt een submit op een sessiepagina, onder het slot van
 // de sessie, zodat gelijktijdige verzoeken geen extra poging geven.
 func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Submit, caps manifest.Caps) (*halyard.Outcome, error) {
-	s := p.sessie(id)
+	s, err := p.sessie(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	if s == nil {
 		return refused(halyard.CodeNotFound, "", "Deze toets is verlopen. Begin een nieuwe."), nil
 	}
@@ -384,7 +411,7 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 		nakijken(s)
 		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: "uitslag"}
 	case "foutOpnieuw":
-		return p.foutOpnieuw(s)
+		return p.foutOpnieuw(ctx, s)
 	case "volgende":
 		s.Oefen.I++
 		out = &halyard.Outcome{Outcome: halyard.Stored}
@@ -520,7 +547,7 @@ func bewaarFout(err error) string {
 }
 
 // foutOpnieuw maakt een nieuwe sessie met alleen de vragen die niet goed waren.
-func (p *Provider) foutOpnieuw(s *sessie.Sessie) (*halyard.Outcome, error) {
+func (p *Provider) foutOpnieuw(ctx context.Context, s *sessie.Sessie) (*halyard.Outcome, error) {
 	n := &sessie.Sessie{ToetsID: s.ToetsID, Modus: sessie.ModusToets, Code: s.Code, Delen: s.Delen, Max: s.Max}
 	for _, v := range s.Vragen {
 		if v.Score < 1 {
@@ -530,8 +557,5 @@ func (p *Provider) foutOpnieuw(s *sessie.Sessie) (*halyard.Outcome, error) {
 	if len(n.Vragen) == 0 {
 		return refused(halyard.CodeConflict, "", "Alle vragen waren goed."), nil
 	}
-	if err := p.Opslag.Bewaar(n); err != nil {
-		return refused(halyard.CodeUnavailable, "", bewaarFout(err)), nil
-	}
-	return &halyard.Outcome{Outcome: halyard.Stored, To: "/sessie/" + n.ID}, nil
+	return p.bewaar(ctx, n)
 }

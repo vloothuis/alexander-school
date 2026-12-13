@@ -288,6 +288,9 @@ tijdlijn hebben ook een renderer voor SwiftUI en voor de terminal.
 
 ## 6. Dreigingsmodel
 
+Dit hoofdstuk gaat over de versie zonder login. Voor login, zie
+[VOORTGANG.md](VOORTGANG.md), hoofdstuk 3 en 7.
+
 **Wat er is.** Een Go-server (rela-server met deze UI) die een rela-project
 leest. Hij draait altijd achter een reverse proxy:
 

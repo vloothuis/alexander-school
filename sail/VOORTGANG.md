@@ -1,5 +1,5 @@
 # Voortgang per leerling: ontwerp en dreigingsmodel
-Status: ontwerp, klaar voor beoordeling. Er is nog niets gebouwd. Dit document vult [ONTWERP.md](ONTWERP.md)
+Status: stap 1 en 2 uit hoofdstuk 8 zijn gebouwd. De app bewaart nog niets. Dit document vult [ONTWERP.md](ONTWERP.md)
 aan. Verwijzingen naar code: `rela:` is de checkout `rela/school` (commit 2731696), `pratique:` is commit
 0d764bf, `halyard:` is commit d1c9140. Punten met **(geprobeerd)** zijn op 13 december 2026 getest met de
 huidige `oefentoets` en zelfgemaakte tokens.
@@ -108,9 +108,9 @@ Dit is geen juridisch advies. De eigenaar stelt het vast.
    het cookie.
 3. rela controleert de handtekening (alleen ES256), de uitgever, het doel (`aud`) en de verloopdatum
    (`rela:internal/jwtauth/verifier.go:109-117`). De `sub` uit het token wordt de gebruiker van het verzoek.
-4. De app vraagt via `Host.API` in hetzelfde proces `GET /api/v1/_me` op. `user` is de `sub` zolang er geen
-   `acl.yaml` is (`rela:pkg/apiwire/v1/me.go:10-13`, geprobeerd). Eén functie in de app doet dit. Is `user`
-   leeg of `unknown`, dan volgt een fout, nooit "anoniem".
+4. De app vraagt via `Host.API` in hetzelfde proces `GET /api/v1/_me` op. `user` is de `sub`, omdat
+   `-read-only` een `acl.yaml` uitschakelt (`rela:pkg/relaserver/main.go:227`). Eén functie in de app doet dit.
+   Is `user` leeg of `unknown`, dan volgt een fout, nooit "anoniem".
 
 **De sleutel is `sub`.** Pratique maakt hem willekeurig (`usr_…`) en zet hem in elk token
 (`pratique:internal/app/adapters.go:115-118`). Het e-mailadres kan wijzigen en is daarom geen sleutel. Een
@@ -139,15 +139,60 @@ het login-cookie `pratique_sid`: Pratique haalt alleen `Authorization` en `X-Pra
 `oefentoets` krijgt daarom een eigen kleine HTTP-server, de voordeur, in hetzelfde proces. Pratique stuurt
 alles daarheen. De voordeur:
 - zet `Host` op het adres van rela en haalt `Cookie` weg;
-- laat van `/api` alleen `/api/halyard/` door, en weigert paden met `..`, `//` of een gecodeerde `/`;
+- laat van `/api` alleen `/api/halyard/` door, en weigert vreemde paden (zie "Stap 2 precies");
 - laat buiten `/api` alleen GET en HEAD door, dus geen webhooks van rela;
-- beperkt het aantal verzoeken per minuut, en logt geen headers en geen query.
+- logt geen headers, geen pad en geen query.
 
 rela heeft geen plek om deze code in te haken. `relaserver.Main` start zelf een server en geeft de handler
 niet uit (`rela:pkg/relaserver/main.go:559`, `:631-640`). `UI.Mount` komt pas na de controle op `Host`
 (`rela:internal/httpapi/router.go:164-168`). De voordeur stuurt daarom door naar rela op een tweede
 loopback-poort. `Main` neemt een `context`, dus beide servers stoppen samen. In een proefversie kwamen
 verzoeken aan zonder cookie en gaf `/api/v1` 404 (geprobeerd). Een los proxyprogramma is niet nodig.
+
+### Stap 2 precies
+**Aanzetten.** De omgevingsvariabele `OEFENTOETS_VOORDEUR` noemt het adres van de voordeur, zoals
+`127.0.0.1:8090`. Is hij gezet, dan draait de app **met login**; anders zonder. Gezet maar leeg is een fout.
+`-port` blijft de poort van rela. Een half ingestelde login is gevaarlijk, want sessies zouden dan geen
+eigenaar hebben. Eén functie leest daarom alle vlaggen, voor beide vormen:
+- Alleen `-naam=waarde` mag, en `-read-only`, `-quiet` en `-verbose` zonder waarde. Al het andere weigert hij,
+  ook `-naam waarde`, want dat is dubbelzinnig. Alleen `-allowed-origin` mag vaker voorkomen.
+- **Zonder login** mogen `project`, `port`, `bind`, `read-only`, `quiet`, `verbose`, `allowed-origin`,
+  `access-log` en `query-ceiling`. Een gezette `RELA_JWT_*` is een fout.
+- **Met login** mogen `project`, `port`, `read-only`, `quiet`, `allowed-origin` en de vier `jwt-*`. `bind` valt
+  weg: rela luistert dan op `127.0.0.1`. Van de variabelen die met `RELA_` beginnen, mag alleen `RELA_JWT_*`.
+- **Met login verplicht**, gerekend met de waarde die rela echt gebruikt: uitgever, doel en sleuteladres;
+  `jwt-header` is `Authorization`; minstens één `allowed-origin`; `port` van 1 tot 65535. De voordeur is
+  `127.0.0.1` of `::1`, op een andere poort.
+
+**Start en stop.** De voordeur opent zijn poort eerst, en geeft 502 tot rela zich bewezen heeft. Het bewijs: de
+UI geeft op één vast pad een willekeurige waarde die bij de start gemaakt is. De voordeur vergelijkt die, en
+stuurt dat pad nooit door. Zo komt een token nooit bij een ander programma op die poort. Bij het stoppen sluit
+de voordeur eerst. Een lopend verzoek krijgt dan nog 4 seconden. Valt de voordeur uit, dan stopt rela ook en
+eindigt het programma met een foutcode.
+
+**Paden.** De voordeur kijkt naar het gedecodeerde pad. Hij weigert elk pad dat `path.Clean` verandert (een `/` aan
+het eind mag), en elke gecodeerde `/` of `\`.
+
+**Wie.** Eén laag in `ui` zit voor de binding en de figuren. Hij vraagt `_me` op en zet de leerling in de context
+van het verzoek. Een 401 van `_me`, een lege gebruiker of `unknown` geeft 401. Elke andere fout geeft 500. Wie
+de context zonder leerling gebruikt, krijgt een fout. Zonder login zet dezelfde laag een lege leerling neer.
+
+**Limiet, alleen met login.** De voordeur ziet alleen het adres van Pratique en kan leerlingen niet uit elkaar
+houden zonder het token te controleren. De limiet zit daarom in de laag hierboven: per leerling 300 verzoeken
+per minuut, met 100 ineens. Daarboven volgt 429. Een verzoek zonder geldig token komt niet voorbij rela.
+
+**Eigenaar.** `Opslag.Bewaar(s, eigenaar)` en `Opslag.Haal(id, eigenaar)` vragen allebei een eigenaar. Een andere
+eigenaar krijgt `nil`, net als bij een onbekend id, en de sessie telt dan niet als gebruikt. Een leerling
+heeft hoogstens 20 sessies en 6 MB. Komt er een bij, dan vervallen zo nodig de eigen sessies die het langst niet
+gebruikt zijn. Een grote oefenronde telt voor ruim 1 MB, dus zonder grens in MB zouden drie leerlingen de
+opslag vullen. `Bewaar` rekent eerst uit of er dan plaats is, en gooit pas daarna weg. Met login mag alles samen
+256 MB zijn. Zonder login blijven de oude grenzen.
+
+**Tekst.** Met login zegt het eerste scherm: "Je voortgang wordt nog niet bewaard." De webclient staat met login
+op `no-store`.
+
+**Logboek.** Faalt een token, dan logt rela zelf het pad, en dat kan het id van een sessie bevatten. Door de
+controle op de eigenaar geeft dat id geen toegang.
 
 ### Inloggen, uitloggen en fouten
 | Situatie | Wat er gebeurt |
@@ -356,7 +401,8 @@ app naar de database (bestandsrechten). Git naar de app (inhoud, geen leerlingen
 | **rela schrijft zelf een e-mailadres in `toetsen/`.** Een geweigerde schrijfactie op `/api/v1` komt met `sub` en e-mailadres in `toetsen/.rela/audit/` (geprobeerd). Git negeert die map. | De voordeur laat `/api/v1` niet door, dus dit kan alleen vanaf de server zelf. Een test leest na een volledige ronde of `.rela/audit` geen principal bevat. |
 | Logboeken verraden leerlingen. | De app logt geen `sub`, e-mailadres of antwoord, alleen aantallen. Geen `--verbose`. De voordeur logt geen headers en geen query. |
 | Een back-up of de wislijst lekt, of een back-up brengt gewiste gegevens terug. | Alleen versleuteld van de server af, zonder namen, 14 dagen. De app past na terugzetten de wislijst en de termijn toe, voordat iemand kan inloggen. |
-| Vullen van schijf of geheugen. | Alleen id's uit de catalogus, één rij per vraag per dag. Hoogstens 20 sessies per leerling. |
+| Vullen van schijf of geheugen. | Alleen id's uit de catalogus, één rij per vraag per dag. Per leerling hoogstens 20 sessies, 6 MB en 300 verzoeken per minuut. |
+| Een foute instelling zet de login half aan. | Eén schakelaar, een vaste lijst van vlaggen en variabelen, en weigeren bij twijfel (zie "Stap 2 precies"). |
 | Een wijziging in de vragen koppelt oude antwoorden verkeerd. | Vaste id's, ook voor sommen, en een controle op dubbele sleutels bij het laden. |
 
 **Restrisico's.**

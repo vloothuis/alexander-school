@@ -23,6 +23,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
 	"github.com/vloothuis/alexander-school/sail/bron"
+	"github.com/vloothuis/alexander-school/sail/leerling"
 	"github.com/vloothuis/alexander-school/sail/paginas"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/sommen"
@@ -35,10 +36,19 @@ const Prefix = uihost.HalyardPath
 // Verversen is hoe lang de toetsen uit rela in de cache blijven.
 const Verversen = time.Minute
 
+// Opties zijn de instellingen van de UI.
+type Opties struct {
+	// Login: rela controleert een token per verzoek, en elke sessie hoort
+	// bij één leerling.
+	Login bool
+	// Bewijs is de waarde op voordeur.BewijsPad; leeg: geen.
+	Bewijs string
+}
+
 // Builder geeft de uihost.Builder van de UI.
-func Builder() uihost.Builder {
+func Builder(o Opties) uihost.Builder {
 	return func(h uihost.Host) uihost.UI {
-		u, err := New(h)
+		u, err := New(h, o)
 		if err != nil {
 			panic(err)
 		}
@@ -53,13 +63,18 @@ type UI struct {
 }
 
 // New bouwt de UI.
-func New(h uihost.Host) (*UI, error) {
+func New(h uihost.Host, o Opties) (*UI, error) {
 	if h.API == nil || h.Files == nil {
 		return nil, errors.New("ui.New: Host.API en Host.Files zijn nodig")
 	}
 	c := &cache{lezer: bron.Lezer{RT: h.API}, files: h.Files, sommen: sommen.Nieuw()}
 	opslag := sessie.NieuweOpslag()
-	p := &paginas.Provider{Catalogus: c.haal, Opslag: opslag, Sommen: c.sommen}
+	if o.Login {
+		// Met login heeft elke leerling een eigen grens, dus het totaal mag
+		// hoger: genoeg voor ruim veertig leerlingen op hun maximum.
+		opslag.MaxBytes = 256 << 20
+	}
+	p := &paginas.Provider{Catalogus: c.haal, Opslag: opslag, Sommen: c.sommen, Login: o.Login}
 	labels := vocab.English
 	labels.Front, labels.Back = "Voorkant", "Achterkant"
 	binding, err := server.Handler(p, server.Options{Catalog: vocab.Catalog, Logger: slog.Default(), MaxBody: 256 << 10,
@@ -78,7 +93,11 @@ func New(h uihost.Host) (*UI, error) {
 			binding.ServeHTTP(w, r)
 		}
 	})
-	return &UI{api: kopjes(http.StripPrefix(Prefix, inner)), root: webRoot()}, nil
+	w := wie{zet: alsNiemand}
+	if o.Login {
+		w = wie{zet: ikVan(h.API), limiet: nieuweLimiet()}
+	}
+	return &UI{api: kopjes(w.voor(http.StripPrefix(Prefix, inner))), root: webRoot(o)}, nil
 }
 
 // Mount registreert niets op de buitenste mux: alles staat onder /api/ of /.
@@ -292,7 +311,12 @@ func (f *figuren) som(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s := f.opslag.Haal(m[1])
+	l, err := leerling.Uit(r.Context())
+	if err != nil {
+		http.Error(w, "figuur niet leesbaar", http.StatusInternalServerError)
+		return
+	}
+	s := f.opslag.Haal(m[1], l.ID)
 	if s == nil {
 		http.NotFound(w, r)
 		return

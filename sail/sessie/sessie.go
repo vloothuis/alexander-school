@@ -1,12 +1,13 @@
 // Package sessie bewaart de toetsen die leerlingen maken, in het geheugen.
-// Een sessie bevat geen naam of andere persoonsgegevens, alleen de vragen,
-// de antwoorden en de pogingen. Zie sail/ONTWERP.md, hoofdstuk 4 en 6.
+// Een sessie bevat geen naam, alleen de vragen, de antwoorden, de pogingen en
+// met login het id van de leerling. Zie sail/ONTWERP.md, hoofdstuk 4 en 6.
 package sessie
 
 import (
 	"crypto/rand"
 	"encoding/base32"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -163,9 +164,10 @@ type Sessie struct {
 	// Versie telt elke wijziging; het is de positie van de pagina.
 	Versie int
 
-	begin   time.Time
-	laatst  time.Time
-	grootte int
+	eigenaar string // leeg: zonder login
+	begin    time.Time
+	laatst   time.Time
+	grootte  int
 }
 
 // Raak markeert de sessie als gebruikt en hoogt de versie op.
@@ -181,19 +183,21 @@ var (
 
 // Opslag houdt de sessies.
 type Opslag struct {
-	mu        sync.Mutex
-	sessies   map[string]*Sessie
-	totaal    int
-	MaxAantal int
-	MaxBytes  int
-	Verloop   time.Duration // zonder gebruik
-	MaxDuur   time.Duration // ook bij gebruik
-	nu        func() time.Time
+	mu            sync.Mutex
+	sessies       map[string]*Sessie
+	totaal        int
+	MaxAantal     int
+	MaxBytes      int
+	MaxEigen      int           // per leerling
+	MaxEigenBytes int           // per leerling
+	Verloop       time.Duration // zonder gebruik
+	MaxDuur       time.Duration // ook bij gebruik
+	nu            func() time.Time
 }
 
 // NieuweOpslag maakt een opslag met de limieten uit het dreigingsmodel.
 func NieuweOpslag() *Opslag {
-	return &Opslag{sessies: map[string]*Sessie{}, MaxAantal: 5000, MaxBytes: 64 << 20, Verloop: 4 * time.Hour,
+	return &Opslag{sessies: map[string]*Sessie{}, MaxAantal: 5000, MaxBytes: 64 << 20, MaxEigen: 20, MaxEigenBytes: 6 << 20, Verloop: 4 * time.Hour,
 		MaxDuur: 12 * time.Hour, nu: time.Now}
 }
 
@@ -236,9 +240,12 @@ func Grootte(s *Sessie) int {
 	return n
 }
 
-// Bewaar zet een nieuwe sessie in de opslag en geeft hem een id. Is de
-// opslag vol, dan geeft Bewaar ErrVol; lopende sessies blijven bestaan.
-func (o *Opslag) Bewaar(s *Sessie) error {
+// Bewaar zet een nieuwe sessie van eigenaar in de opslag en geeft hem een id.
+// Zonder login is eigenaar leeg. Is de opslag vol, dan geeft Bewaar ErrVol;
+// lopende sessies blijven bestaan. Komt de eigenaar boven MaxEigen of
+// MaxEigenBytes, dan vervallen zijn sessies die het langst niet gebruikt zijn.
+// Bewaar neemt geen Sessie.Mu: de aanroeper kan die van een andere sessie al hebben.
+func (o *Opslag) Bewaar(s *Sessie, eigenaar string) error {
 	id, err := nieuwID()
 	if err != nil {
 		return err
@@ -247,21 +254,55 @@ func (o *Opslag) Bewaar(s *Sessie) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.ruimOp()
-	if len(o.sessies) >= o.MaxAantal || o.totaal+g > o.MaxBytes {
+	aantal, totaal := len(o.sessies), o.totaal
+	oud := o.overtollig(eigenaar, g)
+	for _, x := range oud {
+		aantal, totaal = aantal-1, totaal-x.grootte
+	}
+	if aantal >= o.MaxAantal || totaal+g > o.MaxBytes {
 		return ErrVol
 	}
+	for _, x := range oud {
+		o.verwijder(x.ID)
+	}
+	s.eigenaar = eigenaar
 	s.ID, s.begin, s.laatst, s.grootte = id, o.nu(), o.nu(), g
 	o.sessies[id] = s
 	o.totaal += g
 	return nil
 }
 
-// Haal geeft een sessie, of nil als hij niet bestaat of verlopen is.
-func (o *Opslag) Haal(id string) *Sessie {
+// overtollig geeft de sessies die moeten wijken voor een nieuwe van eigenaar
+// met grootte g: de langst niet gebruikte eerst, tot hij binnen MaxEigen en
+// MaxEigenBytes past. Aanroepen met o.mu.
+func (o *Opslag) overtollig(eigenaar string, g int) []*Sessie {
+	if eigenaar == "" {
+		return nil
+	}
+	var eigen []*Sessie
+	totaal := g
+	for _, s := range o.sessies {
+		if s.eigenaar == eigenaar {
+			eigen = append(eigen, s)
+			totaal += s.grootte
+		}
+	}
+	slices.SortFunc(eigen, func(a, b *Sessie) int { return a.laatst.Compare(b.laatst) })
+	n := 0
+	for n < len(eigen) && (len(eigen)-n >= o.MaxEigen || totaal > o.MaxEigenBytes) {
+		totaal -= eigen[n].grootte
+		n++
+	}
+	return eigen[:n]
+}
+
+// Haal geeft een sessie van eigenaar, of nil als hij niet bestaat, verlopen
+// is of van een ander is.
+func (o *Opslag) Haal(id, eigenaar string) *Sessie {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	s := o.sessies[id]
-	if s == nil {
+	if s == nil || s.eigenaar != eigenaar {
 		return nil
 	}
 	if o.verlopen(s) {

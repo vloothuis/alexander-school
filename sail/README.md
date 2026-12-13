@@ -21,6 +21,8 @@ rela.
 | `nakijken/` | Tekst en getallen nakijken, en de toevalsgenerator van de toetscode. |
 | `sommen/` | Voert de sommen-scripts (JavaScript) uit in goja, met grenzen. |
 | `sessie/` | De sessies van leerlingen, alleen in het geheugen. |
+| `leerling/` | Draagt wie het verzoek doet in de context. |
+| `voordeur/` | De kleine HTTP-server tussen Pratique en rela, alleen met login. |
 | `bron/` | Leest de toetsen uit de API van rela. |
 | `omzetten/` | Zet de statische toetsen om naar `../toetsen/`. |
 
@@ -53,6 +55,28 @@ bin/oefentoets --project="$PWD/../toetsen" --port=8080 --read-only
 
 Open http://localhost:8080. Zet de server publiek altijd achter een reverse
 proxy (zie ONTWERP.md, hoofdstuk 6).
+
+Schrijf vlaggen altijd als `--naam=waarde`. De server weigert andere vormen en
+vlaggen die hij niet kent.
+
+### Met login
+
+Met login staat [Pratique](VOORTGANG.md#3-wie-ben-je) voor de app. Elke toets
+hoort dan bij één leerling. De app bewaart nog niets op schijf.
+
+```bash
+OEFENTOETS_VOORDEUR=127.0.0.1:8090 bin/oefentoets \
+  --project="$PWD/../toetsen" --port=8081 --read-only \
+  --allowed-origin=https://oefen.example.org \
+  --jwt-issuer=https://oefen.example.org --jwt-audience=app://oefentoets \
+  --jwt-jwks-url=https://oefen.example.org/.well-known/pratique/jwks.json \
+  --jwt-header=Authorization
+```
+
+Pratique stuurt alles naar het adres in `OEFENTOETS_VOORDEUR`, niet naar
+`--port`. De uitgever is `signing.issuer` en het doel is `upstream.audience` in
+de configuratie van Pratique. Een handleiding voor de server volgt als de app
+voortgang gaat bewaren.
 
 Docenten bewerken de vragen met rela-sail of rela-deck op hetzelfde project.
 `../toetsen/data-entry.yaml` beschrijft de formulieren. De server leest

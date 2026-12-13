@@ -15,6 +15,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
+	"github.com/vloothuis/alexander-school/sail/leerling"
 	nk "github.com/vloothuis/alexander-school/sail/nakijken"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/toets"
@@ -49,6 +50,9 @@ func testToets() *toets.Catalogus {
 			{ID: "BG-2", Term: "zaadcel", Uitleg: "Mannelijke geslachtscel.", Figuur: "test-zaad"}}}
 	return &toets.Catalogus{Toetsen: []*toets.Toets{t}}
 }
+
+// niemand is de context van een verzoek zonder login.
+var niemand = leerling.Met(context.Background(), leerling.Leerling{})
 
 func nieuweProvider() *Provider {
 	cat := testToets()
@@ -85,7 +89,7 @@ func controleerPagina(t *testing.T, caps manifest.Caps, p *halyard.Page) {
 
 func haalPagina(t *testing.T, p *Provider, caps manifest.Caps, path string) *halyard.Page {
 	t.Helper()
-	pg, err := p.Page(context.Background(), path, caps)
+	pg, err := p.Page(niemand, path, caps)
 	if err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
@@ -156,7 +160,7 @@ func doe(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie 
 	if _, problem := server.Check(pg, sub); problem != nil {
 		t.Fatalf("%s %s: check: %+v", pg.Path, actie, problem)
 	}
-	out, err := p.Submit(context.Background(), sub, caps)
+	out, err := p.Submit(niemand, sub, caps)
 	if err != nil {
 		t.Fatalf("%s %s: %v", pg.Path, actie, err)
 	}
@@ -555,7 +559,7 @@ func TestMeerkeuzeMeteenNagekeken(t *testing.T) {
 				// Een late klik verandert niets.
 				sub := &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actieBewaar + ":" + sleutelVan(mc),
 					Subject: sleutelVan(mc) + ":form", Values: keuze(mc, "a")}
-				out, err := p.Submit(context.Background(), sub, caps)
+				out, err := p.Submit(niemand, sub, caps)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -776,7 +780,7 @@ func TestToetscodeOnderaan(t *testing.T) {
 				if nagekeken {
 					doe(t, p, alleCaps(t), haalPagina(t, p, alleCaps(t), pad), "nakijken", nil)
 				}
-				pg, err := p.Page(context.Background(), pad, caps)
+				pg, err := p.Page(niemand, pad, caps)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -856,7 +860,7 @@ func doe0(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie
 	for _, a := range pg.Actions {
 		if a.ID == actie {
 			sub := &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actie, Subject: onderwerp(a), Values: vals}
-			out, err := p.Submit(context.Background(), sub, caps)
+			out, err := p.Submit(niemand, sub, caps)
 			if err != nil {
 				t.Fatalf("%s %s: %v", pg.Path, actie, err)
 			}
@@ -932,7 +936,7 @@ func TestDubbeleTikOpKaart(t *testing.T) {
 						t.Errorf("blok %s staat er nog", oud)
 					}
 				}
-				out, err := p.Submit(context.Background(), &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actie, Subject: oud}, caps)
+				out, err := p.Submit(niemand, &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actie, Subject: oud}, caps)
 				if err != nil {
 					t.Fatal(err)
 				}
