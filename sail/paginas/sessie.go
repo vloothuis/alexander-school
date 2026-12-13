@@ -76,7 +76,7 @@ func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			nr = i + 1
 			sleutel := "q" + strconv.Itoa(nr)
 			eerste := len(b.p.Blocks)
-			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID}, t.BronTekst)
+			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID, tekens: t.Tekens}, t.BronTekst)
 			if start == "" {
 				start = b.p.Blocks[eerste].ID
 			}
@@ -189,7 +189,7 @@ func oefenPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	}
 	b.tekst("voortgang", "Voortgang", tel, strings.ReplaceAll(tel, "**", ""), "")
 	sleutel := "q" + strconv.Itoa(o.I+1)
-	b.vraag(v, vraagOpties{sleutel: sleutel, nr: o.I + 1, sid: s.ID}, t.BronTekst)
+	b.vraag(v, vraagOpties{sleutel: sleutel, nr: o.I + 1, sid: s.ID, tekens: t.Tekens}, t.BronTekst)
 	if v.Klaar {
 		if v.Score < 1 && v.Item.Herhaal < 2 {
 			b.tekst("terug", "Herhaling", "*Deze vraag komt later in deze ronde nog een keer terug.*", "Deze vraag komt later in deze ronde nog een keer terug.", "")

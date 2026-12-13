@@ -5,8 +5,8 @@ go 1.26.10
 require (
 	github.com/Sourcehaven-BV/rela v0.0.0-20261212103948-a5afc035f87d
 	github.com/dop251/goja v0.0.0-20261211211448-69b1258aead8
-	github.com/vloothuis-lieuwes/halyard-components/go v0.1.3-0.20261213095455-ce0e22e603e8
-	github.com/vloothuis-lieuwes/halyard/go v0.2.1-0.20261213092132-15588258497c
+	github.com/vloothuis-lieuwes/halyard-components/go v0.1.3-0.20261213140743-174036ef5545
+	github.com/vloothuis-lieuwes/halyard/go v0.2.1-0.20261213132558-d1c914082548
 	golang.org/x/text v0.44.0
 )
 

@@ -248,8 +248,7 @@ Vier dingen ontbreken:
    volgorde. Het gebruikt `choices` voor de stappen. De waarde is één
    typbare tekst: de waarden van de keuzes in de gekozen volgorde,
    gescheiden door komma's (`c,a,b`). Een client zonder dit invoertype
-   toont een tekstvak. Daarom zet de server de genummerde stappen ook in
-   `help`, zodat de leerling ze kan typen. De server weigert een waarde
+   toont een tekstvak; onze drie clients kennen het. De server weigert een waarde
    die geen volgorde van alle keuzes is (dubbel, onbekend) met `invalid`.
    In de toetsmodus gebruikt de app geen `order`, maar per stap een
    `choice` met het nummer, zoals nu.

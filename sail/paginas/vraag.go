@@ -28,7 +28,8 @@ func invoerNaam(sleutel, veld string) string { return sleutel + "-" + veld }
 type vraagOpties struct {
 	sleutel string // "q3"
 	nr      int
-	sid     string // sessie, voor de figuur van een som
+	sid     string   // sessie, voor de figuur van een som
+	tekens  []string // knoppen bij een invulvraag, zoals é
 }
 
 // vraag tekent één vraag als formulier met de vraag als titel: figuur,
@@ -58,6 +59,9 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 			continue
 		}
 		label, props := b.invoer(v, i, naam)
+		if q.Soort == toets.Vervoeg && len(o.tekens) > 0 {
+			props["input"], props["choices"] = vocab.InputKeys, keuzes(o.tekens, o.tekens)
+		}
 		if label == "" {
 			// Het enige vakje van de vraag heet zoals de vraag. De client
 			// verbergt een label dat gelijk is aan de titel van het formulier
@@ -163,13 +167,11 @@ func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Pr
 	case toets.Volgorde:
 		if q.Tijdlijn {
 			waarden := make([]string, len(q.Getoond))
-			var hulp []string
-			for j, st := range q.Getoond {
+			for j := range q.Getoond {
 				waarden[j] = strconv.Itoa(j + 1)
-				hulp = append(hulp, fmt.Sprintf("%d = %s", j+1, st))
 			}
 			props := halyard.Props{"input": vocab.InputOrder, "choices": keuzes(waarden, q.Getoond), "maxLength": toets.MaxAnders,
-				"help": "Tik de stappen aan in de goede volgorde (eerste of oudste eerst). Zonder knoppen: typ de nummers met komma's (" + strings.Join(hulp, "; ") + ")."}
+				"help": "Tik de stappen aan in de goede volgorde (eerste of oudste eerst)."}
 			return "", props
 		}
 		n := make([]string, len(q.Stappen))
@@ -205,8 +207,7 @@ func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Pr
 			voegHulpToe(props, q.Hint)
 		case q.Som:
 			voegHulpToe(props, "Een komma of een breuk zoals 5/2 mag ook.")
-		}
-		if q.Soort == toets.Vervoeg {
+		case q.Soort == toets.Vervoeg:
 			voegHulpToe(props, "Hoofdletters tellen niet, spelling wel.")
 		}
 	}

@@ -44,7 +44,7 @@ func testToets() *toets.Catalogus {
 		{ID: "VR-7", Soort: toets.Som, Tekst: "Som.", Onderwerp: "g", Generator: "som.1"},
 	}
 	o := &toets.Onderdeel{ID: "OD-1", Titel: "Alles", Sleutel: "alles", Onderwerpen: toets.Groepeer(vragen)}
-	t := &toets.Toets{ID: "TS-1", Titel: "Test", Periode: "Periode 2", Script: "test", Onderdelen: []*toets.Onderdeel{o},
+	t := &toets.Toets{ID: "TS-1", Titel: "Test", Periode: "Periode 2", Script: "test", Tekens: []string{"é", "ç"}, Onderdelen: []*toets.Onderdeel{o},
 		Begrippen: []*toets.Begrip{{ID: "BG-1", Term: "eicel", Uitleg: "Vrouwelijke geslachtscel."},
 			{ID: "BG-2", Term: "zaadcel", Uitleg: "Mannelijke geslachtscel.", Figuur: "test-zaad"}}}
 	return &toets.Catalogus{Toetsen: []*toets.Toets{t}}
@@ -944,5 +944,27 @@ func TestDubbeleTikOpKaart(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Alleen invulvragen krijgen de tekenknoppen van de toets. Een som niet.
+func TestTekenknoppen(t *testing.T) {
+	pg := start(t, nieuweProvider(), alleCaps(t), "toets")
+	n := 0
+	for _, b := range pg.Blocks {
+		if b.Props["input"] != vocab.InputKeys {
+			continue
+		}
+		n++
+		var w []string
+		for _, c := range b.Props["choices"].([]halyard.Choice) {
+			w = append(w, c.Value)
+		}
+		if err := vocab.CheckKeys(w); err != nil || strings.Join(w, " ") != "é ç" {
+			t.Errorf("%s: %v, %v", b.ID, w, err)
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d vakjes met knoppen, verwacht 2", n)
 	}
 }
