@@ -79,7 +79,7 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 				voegHulpToe(props, "✘ Niet goed.")
 			}
 		}
-		b.veld(id, label, props, toon)
+		b.veld(id, label, props, toon, b.oordeel(v)...)
 	}
 	if velden == 0 {
 		b.feedback(v, o, bron)
@@ -101,6 +101,25 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 		}
 	}
 	b.feedback(v, o, bron)
+}
+
+// oordeel markeert bij een nagekeken meerkeuzevraag het juiste rondje als
+// goed en een ander gekozen rondje als fout. Pas als de vraag klaar is: het
+// verklapt het antwoord. De uitslag staat ook in de feedback eronder.
+func (b *pagina) oordeel(v *sessie.Vraag) []halyard.Decoration {
+	q := &v.Item.Q
+	if q.Soort != toets.MC || !v.Klaar || !b.caps.Has(vocab.TypeVerdictV1) {
+		return nil
+	}
+	marks := []vocab.Mark{{Key: mcLetter(q, q.Juist), Mark: vocab.MarkCorrect}}
+	if l := mcLetter(q, v.Antwoord[toets.VeldAntwoord]); l != "" && l != marks[0].Key {
+		marks = append(marks, vocab.Mark{Key: l, Mark: vocab.MarkIncorrect})
+	}
+	d, ok := vocab.Verdict(marks)
+	if !ok {
+		return nil
+	}
+	return []halyard.Decoration{d}
 }
 
 // tijdlijnTekst toont de volgorde die de leerling koos, als genummerde lijst.

@@ -66,12 +66,14 @@ func (b *pagina) tekst(id, label, markdown, plat string, toon string) {
 	b.blok(x)
 }
 
-// veld voegt een invoervak toe.
-func (b *pagina) veld(id, label string, props halyard.Props, toon string) {
+// veld voegt een invoervak toe, met extra decoraties zoals een oordeel per
+// keuze.
+func (b *pagina) veld(id, label string, props halyard.Props, toon string, extra ...halyard.Decoration) {
 	x := halyard.Block{ID: id, Type: typeInput, Label: label, Props: props}
 	if toon != "" && b.caps.Has(vocab.TypeToneV1) {
 		x.Decor = []halyard.Decoration{{Name: vocab.TypeToneV1, Props: halyard.Props{"tone": toon}}}
 	}
+	x.Decor = append(x.Decor, extra...)
 	b.blok(x)
 }
 

@@ -56,7 +56,7 @@ func nieuweProvider() *Provider {
 // alleCaps zijn de caps van de webclient met halyard-components.
 func alleCaps(t *testing.T) manifest.Caps {
 	t.Helper()
-	names := append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeToneV1, vocab.TypeSurfaceV1, vocab.TypeFlashcardV1)
+	names := append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeToneV1, vocab.TypeSurfaceV1, vocab.TypeFlashcardV1, vocab.TypeVerdictV1)
 	c, err := manifest.NewCaps(names...)
 	if err != nil {
 		t.Fatal(err)
@@ -362,6 +362,71 @@ func TestMeerkeuzeRadio(t *testing.T) {
 	for _, b := range out.Frame.Page.Blocks {
 		if b.Props["name"] == naam && b.Props["value"] != keuzes[1].Value {
 			t.Errorf("waarde na bewaren %v, verwacht %q", b.Props["value"], keuzes[1].Value)
+		}
+	}
+}
+
+// Een meerkeuzevraag krijgt pas na het nakijken een oordeel per rondje:
+// eerder zou het het antwoord verklappen. Dan staat het juiste rondje als
+// goed en een fout gekozen rondje als fout.
+func TestMeerkeuzeOordeel(t *testing.T) {
+	caps := alleCaps(t)
+	p := nieuweProvider()
+	pg := start(t, p, caps, "toets")
+	radios := func(pg *halyard.Page) []halyard.Block {
+		var uit []halyard.Block
+		for _, b := range pg.Blocks {
+			if b.Props["input"] == vocab.InputRadio {
+				uit = append(uit, b)
+			}
+		}
+		return uit
+	}
+	oordeel := func(b halyard.Block) map[string]string {
+		for _, d := range b.Decor {
+			if d.Name == vocab.TypeVerdictV1 {
+				uit := map[string]string{}
+				for _, m := range d.Props["marks"].([]any) {
+					m := m.(map[string]any)
+					uit[m["key"].(string)] = m["mark"].(string)
+				}
+				return uit
+			}
+		}
+		return nil
+	}
+	mc := radios(pg)
+	if len(mc) == 0 {
+		t.Fatal("geen radio op de toetspagina")
+	}
+	naam := mc[0].Props["name"].(string)
+	sleutel := strings.TrimSuffix(naam, "-"+toets.VeldAntwoord)
+	keuzes := mc[0].Props["choices"].([]halyard.Choice)
+	pg = doe(t, p, caps, pg, actieBewaar+":"+sleutel, map[string]any{naam: keuzes[0].Value}).Frame.Page
+	for _, b := range radios(pg) {
+		if oordeel(b) != nil {
+			t.Fatalf("%s heeft een oordeel voor het nakijken", b.ID)
+		}
+	}
+	pg = doe(t, p, caps, pg, "nakijken", nil).Frame.Page
+	for _, b := range radios(pg) {
+		o := oordeel(b)
+		goed := 0
+		for _, m := range o {
+			if m == vocab.MarkCorrect {
+				goed++
+			}
+		}
+		if goed != 1 || b.Props["readonly"] != true {
+			t.Errorf("%s na nakijken: oordeel %v, readonly %v", b.ID, o, b.Props["readonly"])
+		}
+		if b.Props["name"] == naam && o[keuzes[0].Value] == "" {
+			t.Errorf("gekozen %q heeft geen oordeel: %v", keuzes[0].Value, o)
+		}
+	}
+	for _, b := range radios(start(t, p, baseCaps(t), "toets")) {
+		if oordeel(b) != nil {
+			t.Errorf("oordeel zonder verdict@1 in de caps")
 		}
 	}
 }
