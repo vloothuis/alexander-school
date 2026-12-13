@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -202,6 +203,10 @@ func (c *cache) laadSommen(ctx context.Context, cat *toets.Catalogus) {
 			t.Script = ""
 			continue
 		}
+		for _, m := range c.sommen.Meldingen(t.Script) {
+			cat.Waarschuwingen = append(cat.Waarschuwingen, fmt.Sprintf("toets %s: %s", t.ID, m))
+		}
+		bekend := c.sommen.Namen(t.Script)
 		fout := c.sommen.Controleer(t.Script)
 		for naam, err := range fout {
 			cat.Waarschuwingen = append(cat.Waarschuwingen, fmt.Sprintf("toets %s, som %s: %v", t.ID, naam, err))
@@ -211,6 +216,10 @@ func (c *cache) laadSommen(ctx context.Context, cat *toets.Catalogus) {
 			for _, varianten := range o.Onderwerpen {
 				var goed []*toets.Vraag
 				for _, q := range varianten {
+					if q.Soort == toets.Som && !slices.Contains(bekend, q.Generator) {
+						cat.Waarschuwingen = append(cat.Waarschuwingen, fmt.Sprintf("vraag %s: som %q staat niet in het sommen-script", q.ID, q.Generator))
+						continue
+					}
 					if q.Soort != toets.Som || fout[q.Generator] == nil {
 						goed = append(goed, q)
 					}

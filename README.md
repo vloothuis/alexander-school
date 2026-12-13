@@ -95,6 +95,8 @@ Gebruik alleen deze functies voor willekeur, dan geeft dezelfde toetscode dezelf
 - een invulsom: `{ v, vakjes: [{ voor, na, juist, marge, toon }], uitwerking: [regels], svg, hint }`. De leerling typt in elk vakje een getal; een komma, min of breuk zoals `5/2` of `12½` mag. `marge` is de toegestane afwijking (standaard 0), `toon` hoe het juiste antwoord wordt geschreven;
 - een meerkeuzevraag: `{ type: "mc", v, juist, fout, uitleg, uitwerking }`. Dubbele foute antwoorden haalt de engine weg.
 
+Geef elke som een eigen `sleutel` naast `type`, zoals `sleutel: "lin.5"`. De versie in `sail/` vindt de som daarmee.
+
 In `v`, de vakjes en de uitwerking wordt `x_top` geschreven als x met `top` eronder. `svg` is een figuur die de som zelf tekent. Bij het laden probeert de engine elke som 40 keer; fouten staan in het rode blok. De wiskundetoets geeft in de toets invulsommen en in de oefenmodus de helft als meerkeuze. `periode-2/wiskunde/hulp.js` bevat hulpfuncties om getallen en formules te schrijven en figuren te tekenen.
 
 ### Invulvragen

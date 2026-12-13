@@ -85,7 +85,7 @@ omzetscript tekent de figuur-functies van nu één keer naar een bestand.
 **Sommen** blijven JavaScript. Een som kiest getallen en bouwt tekst en een
 figuur; dat is code, geen gegevens. Het sommen-script staat in
 `toetsen/custom/sommen/`. Het bevat de hulpfuncties (nu `hulp.js`) en
-registreert elke som onder een naam. De server voert het uit met
+registreert elke som onder zijn eigen `sleutel`. De server voert het uit met
 [goja](https://github.com/dop251/goja), een JavaScript-interpreter in Go,
 zonder toegang tot bestanden of netwerk. Zo hoeft geen enkele som
 herschreven te worden.

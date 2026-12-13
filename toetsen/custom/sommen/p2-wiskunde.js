@@ -189,7 +189,7 @@ Toets.start({
   secties: [
     /* ======================= 3.1 Lineaire verbanden ======================= */
     { id: "lin", titel: "3.1 Lineaire verbanden", onderwerpen: [
-      { type: "som", bron: "lin", maak(h) { // recht evenredig: formule opstellen
+      { type: "som", sleutel: "lin.1", bron: "lin", maak(h) { // recht evenredig: formule opstellen
         const c = h.kies([0.5, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 0.75]), x = h.getal(2, 9), y = c * x;
         const v = `Gegeven is dat y recht evenredig is met x. Bij x = ${x} hoort y = ${g(y)}. Stel een formule op voor dit verband.`;
         const uitwerking = ["Recht evenredig, dus y = c · x", `c = y : x = ${g(y)} : ${x} = ${g(c)}`, `y = ${coef(c)}x`];
@@ -197,7 +197,7 @@ Toets.start({
           uitleg: `Bij een recht evenredig verband is y = c · x met c = y : x = ${g(c)}.`, uitwerking };
         return { v, vakjes: [{ voor: "y =", na: "· x", juist: c }], uitwerking };
       } },
-      { type: "som", bron: "lin", maak(h) { // lijn door twee snijpunten met de assen
+      { type: "som", sleutel: "lin.2", bron: "lin", maak(h) { // lijn door twee snijpunten met de assen
         const a = h.kies([-0.5, -1, -1.5, -2, -3, 0.5, 1, 2]);
         let p = h.getal(2, 8) * h.kies([1, -1]); if (!Number.isInteger(a * p)) p *= 2;
         const b = -a * p;
@@ -208,7 +208,7 @@ Toets.start({
         return { v, vakjes: [{ voor: "y =", na: "x +", juist: a }, { juist: b }], uitwerking,
           hint: "Is het startgetal negatief? Typ dan een min, bijvoorbeeld −3. Een komma of breuk mag ook." };
       } },
-      { type: "som", bron: "lin", maak(h) { // formule uit tabel
+      { type: "som", sleutel: "lin.3", bron: "lin", maak(h) { // formule uit tabel
         const a = h.kies([-3, -2, -1, -0.5, 0.5, 1.5, 2, 3]), b = h.getal(-5, 5) || 4;
         const xs = [-1, 0, 1, 2, 3];
         return { v: "Hieronder staat de tabel van een lineair verband. Stel de formule op.",
@@ -217,7 +217,7 @@ Toets.start({
           hint: "Is het startgetal negatief? Typ dan een min. Een komma of breuk mag ook.",
           uitwerking: [`Bij x = 0 hoort y = ${g(b)}, dus b = ${g(b)}`, `Als x 1 groter wordt, wordt y steeds ${g(a)} ${a < 0 ? "(dus kleiner)" : "groter"}, dus a = ${g(a)}`, `y = ${poly([[a, "x"], [b, ""]])}`] };
       } },
-      { type: "som", bron: "lin", maak(h) { // formule bij grafiek
+      { type: "som", sleutel: "lin.4", bron: "lin", maak(h) { // formule bij grafiek
         const a = h.kies([-2, -1, -0.5, 0.5, 1, 2, 1.5, -1.5]), b = h.getal(-3, 3);
         const v = "Hieronder zie je de grafiek van een lineair verband. Lees de richtingscoëfficiënt en het startgetal af.";
         const svg = assen({ x: [-5, 5], y: [-5, 5], fns: [{ f: x => a * x + b }], punten: [[0, b, ""], [2, 2 * a + b, ""]] });
@@ -226,7 +226,7 @@ Toets.start({
           fout: [`y = ${poly([[-a, "x"], [b, ""]])}`, `y = ${poly([[a, "x"], [-b, ""]])}`, `y = ${poly([[b || 1, "x"], [a, ""]])}`] };
         return { v, svg, vakjes: [{ voor: "a =", juist: a }, { voor: "b =", juist: b }], uitwerking };
       } },
-      { type: "som", bron: "lin", maak(h) { // verhoudingstabel
+      { type: "som", sleutel: "lin.5", bron: "lin", maak(h) { // verhoudingstabel
         const ctx = h.kies([
           { wie: "Een vliegtuig vliegt", per: [750, 800, 850, 900], e1: "uur", e2: "km" },
           { wie: "Een auto rijdt", per: [60, 75, 80, 90, 100], e1: "uur", e2: "km" },
@@ -238,7 +238,7 @@ Toets.start({
           uitleg: `Eerst delen door ${t1} (dat geeft ${c} per 1), dan vermenigvuldigen met ${t2}.`, uitwerking };
         return { v, vakjes: [{ juist: c * t2, na: ctx.e2 }], uitwerking };
       } },
-      { type: "som", bron: "lin", maak(h) { // recht evenredig of niet?
+      { type: "som", sleutel: "lin.6", bron: "lin", maak(h) { // recht evenredig of niet?
         const c = h.kies([2, 3, 4, 1.5, 2.5, 5]), b = h.getal(0, 1) ? 0 : h.kies([-3, -2, 1, 2, 3]);
         const xs = [1, 2, 3, 4, 6];
         return { type: "mc", v: "Is y recht evenredig met x in deze tabel?", svg: tabel([["x", ...xs.map(g)], ["y", ...xs.map(x => g(c * x + b))]]),
@@ -262,7 +262,7 @@ Toets.start({
 
     /* ======================= 3.2 Kwadratische verbanden ======================= */
     { id: "kwad", titel: "3.2 Kwadratische verbanden", onderwerpen: [
-      { type: "som", bron: "kwad", maak(h) { // top uit standaardvorm
+      { type: "som", sleutel: "kwad.1", bron: "kwad", maak(h) { // top uit standaardvorm
         const a = h.kies([1, -1, 2, -2, 3, -3, 0.5, -0.5]); let p = h.getal(-5, 5); const q = h.getal(-9, 9);
         if (Math.abs(a) === 1 && h.getal(0, 2) === 0) p += 0.5;
         const b = -2 * a * p, c = a * p * p + q, f = poly([[a, "x²"], [b, "x"], [c, ""]]);
@@ -274,7 +274,7 @@ Toets.start({
             fout: [`Top ${punt(-p, fx(-p))}`, `Top ${punt(p, c)}`, `Top ${punt(-p, q)}`, `Top ${punt(b / a, fx(b / a))}`] }; }
         return { v, vakjes: [{ voor: "top: (", na: ";", juist: p }, { na: ")", juist: q }], uitwerking };
       } },
-      { type: "som", bron: "kwad", maak(h) { // symmetrieas uit formule of grafiek
+      { type: "som", sleutel: "kwad.2", bron: "kwad", maak(h) { // symmetrieas uit formule of grafiek
         const a = h.kies([1, -1, 2, -2, 0.5, -0.5]), p = h.getal(-3, 3) + (h.getal(0, 2) ? 0 : 0.5), q = h.getal(-4, 3);
         if (h.getal(0, 1)) {
           const b = -2 * a * p, c = rond(a * p * p + q, 4);
@@ -284,14 +284,14 @@ Toets.start({
         return { v: "Geef de vergelijking van de symmetrieas van deze parabool.", svg: assen({ ...bereikParabool(a, p, q), fns: [{ f: x => a * (x - p) ** 2 + q }] }),
           vakjes: [{ voor: "x =", juist: p }], uitwerking: [`De top ligt bij x = ${g(p)}. De symmetrieas is de verticale lijn door de top: x = ${g(p)}`] };
       } },
-      { type: "som", bron: "kwad", maak(h) { // hoe vaak snijdt de grafiek de x-as
+      { type: "som", sleutel: "kwad.3", bron: "kwad", maak(h) { // hoe vaak snijdt de grafiek de x-as
         const a = h.kies([1, -1, 2, -2, 0.5, -3]), p = h.getal(-4, 4), q = h.kies([-6, -3, -2, -1, 0, 1, 2, 4, 5]);
         const b = -2 * a * p, c = a * p * p + q, n = q === 0 ? 1 : (a > 0) === (q < 0) ? 2 : 0;
         return { type: "mc", v: `Hoe vaak snijdt de grafiek van y = ${poly([[a, "x²"], [b, "x"], [c, ""]])} de x-as?`,
           juist: `${n} keer`, fout: ["0 keer", "1 keer", "2 keer"], uitleg: `a = ${g(a)}, dus een ${a > 0 ? "dal" : "berg"}parabool. De top is ${punt(p, q)}; die ligt ${q > 0 ? "boven" : q < 0 ? "onder" : "op"} de x-as.`,
           uitwerking: [`x_top = −b / 2a = ${g(p)}`, `y_top = ${g(q)}`, `${a > 0 ? "Dal" : "Berg"}parabool met top ${q > 0 ? "boven" : q < 0 ? "onder" : "op"} de x-as → ${n} snijpunt${n === 1 ? "" : "en"}`] };
       } },
-      { type: "som", bron: "kwad", maak(h) { // dal of berg
+      { type: "som", sleutel: "kwad.4", bron: "kwad", maak(h) { // dal of berg
         const a = h.kies([-0.1, -2, -1, -0.5, 0.25, 1, 2, 3]), b = h.getal(-8, 8), c = h.getal(-100, 100);
         return { type: "mc", v: `Is de grafiek van y = ${poly([[a, "x²"], [b, "x"], [c, ""]])} een dal- of een bergparabool?`,
           juist: a > 0 ? "Dalparabool, want a > 0" : "Bergparabool, want a < 0",
@@ -299,13 +299,13 @@ Toets.start({
                       : ["Dalparabool, want a < 0", c < 0 ? "Dalparabool, want c < 0" : "Dalparabool, want c > 0", "Bergparabool, want b < 0"],
           uitleg: `Alleen het getal a voor x² telt: a = ${g(a)}.` };
       } },
-      { type: "som", bron: "kwad", maak(h) { // snijpunt met de y-as
+      { type: "som", sleutel: "kwad.5", bron: "kwad", maak(h) { // snijpunt met de y-as
         const a = h.kies([1, -1, 2, -3, 0.5]), b = h.getal(-9, 9), c = h.getal(-20, 20) || 7;
         return { v: `Geef de coördinaten van het snijpunt van de grafiek van y = ${poly([[a, "x²"], [b, "x"], [c, ""]])} met de y-as.`,
           vakjes: [{ voor: "(", na: ";", juist: 0 }, { na: ")", juist: c }],
           uitwerking: ["Op de y-as is x = 0", `y = ${g(a)} · 0² ${b < 0 ? "−" : "+"} ${g(Math.abs(b))} · 0${plus(c)} = ${g(c)}`, `Snijpunt: (0, ${g(c)})`] };
       } },
-      { type: "som", bron: "kwad", maak(h) { // winst
+      { type: "som", sleutel: "kwad.6", bron: "kwad", maak(h) { // winst
         const a = h.kies([0.05, 0.1, 0.02, 0.04]), qt = h.kies([100, 150, 200, 250, 300, 400, 450, 500]);
         const b = rond(2 * a * qt, 4), Wmax = rond(a * qt * qt, 2), f = `W = ${poly([[-a, "q²"], [b, "q"]])}`;
         const intro = `De winst van een bedrijf is ${f}. W is de winst in euro's en q het aantal verkochte producten.`;
@@ -328,7 +328,7 @@ Toets.start({
 
     /* ======================= 3.3 Kwadratische vormen ======================= */
     { id: "vorm", titel: "3.3 Kwadratische vormen", onderwerpen: [
-      { type: "som", bron: "vorm", maak(h) { // top uit a(x-p)^2+q
+      { type: "som", sleutel: "vorm.1", bron: "vorm", maak(h) { // top uit a(x-p)^2+q
         const a = h.kies([5, 3, 2, 0.5, -0.5, -1, -2, -3, -9]), p = h.getal(-9, 9) + (h.getal(0, 3) ? 0 : 0.5), q = h.getal(-12, 12) || 11;
         const f = `y = ${coef(a)}${p === 0 ? "x" : haakje(p)}²${plus(q)}`;
         const v = `Geef de coördinaten van de top van de grafiek van ${f}.`;
@@ -337,14 +337,14 @@ Toets.start({
           fout: [`Top ${punt(-p, q)}`, `Top ${punt(p, -q)}`, `Top ${punt(q, p)}`, `Top ${punt(a, q)}`] };
         return { v, vakjes: [{ voor: "top: (", na: ";", juist: p }, { na: ")", juist: q }], uitwerking };
       } },
-      { type: "som", bron: "vorm", maak(h) { // snijpunten x-as uit a(x-m)(x-n)
+      { type: "som", sleutel: "vorm.2", bron: "vorm", maak(h) { // snijpunten x-as uit a(x-m)(x-n)
         const a = h.kies([1, -1, 2, -2, 0.5, -9, 3]), m = h.getal(-8, 3); const n = m + h.getal(1, 9);
         const f = `y = ${coef(a)}${haakje(m)}${haakje(n)}`;
         return { v: `Geef de snijpunten van de grafiek van ${f} met de x-as.`, hint: "Zet het kleinste getal eerst. Een negatief getal typ je met een min.",
           vakjes: [{ voor: "(", na: "; 0) en", juist: m }, { voor: "(", na: "; 0)", juist: n }],
           uitwerking: [`De vorm is y = a(x − m)(x − n), met m = ${g(m)} en n = ${g(n)}`, `Snijpunten: (${g(m)}, 0) en (${g(n)}, 0)`] };
       } },
-      { type: "som", bron: "vorm", maak(h) { // top uit a(x-m)(x-n)
+      { type: "som", sleutel: "vorm.3", bron: "vorm", maak(h) { // top uit a(x-m)(x-n)
         const a = h.kies([1, -1, 2, -2, 0.5, -0.5, 3, -9]), m = h.getal(-7, 3); const n = m + h.getal(1, 8);
         const xt = (m + n) / 2, yt = rond(a * (xt - m) * (xt - n), 4);
         const v = `Bereken de coördinaten van de top van de grafiek van y = ${coef(a)}${haakje(m)}${haakje(n)}.`;
@@ -354,7 +354,7 @@ Toets.start({
           fout: [`Top ${punt(-xt, yt)}`, `Top ${punt(xt, -yt)}`, `Top ${punt(xt, a * m * n)}`, `Top ${punt((n - m) / 2, yt)}`] };
         return { v, vakjes: [{ voor: "top: (", na: ";", juist: xt }, { na: ")", juist: yt }], uitwerking };
       } },
-      { type: "som", bron: "vorm", maak(h) { // formule bij grafiek
+      { type: "som", sleutel: "vorm.4", bron: "vorm", maak(h) { // formule bij grafiek
         const a = h.kies([1, -1, 2, -2, 0.5, -0.5]), p = h.getal(-3, 3), q = h.getal(-4, 4);
         const svg = assen({ ...bereikParabool(a, p, q), fns: [{ f: x => a * (x - p) ** 2 + q }], punten: [[p, q, ""], [p + 2, a * 4 + q, ""]] });
         const f = `y = ${coef(a)}${p === 0 ? "x" : haakje(p)}²${plus(q)}`;
@@ -377,7 +377,7 @@ Toets.start({
 
     /* ======================= 5.1 De stelling van Pythagoras ======================= */
     { id: "pyth", titel: "5.1 De stelling van Pythagoras", onderwerpen: [
-      { type: "som", bron: "pyth", maak(h) { // schuine zijde
+      { type: "som", sleutel: "pyth.1", bron: "pyth", maak(h) { // schuine zijde
         const N = h.kies(NAMEN); let a, b, c2;
         if (h.getal(0, 1)) { const t = h.kies(TRIPELS), k = h.kies([1, 1, 2]); [a, b] = h.schud([t[0] * k, t[1] * k]); }
         else { do { a = h.getal(1, 12); b = h.getal(1, 12); } while (isKwadraat(a * a + b * b)); }
@@ -391,7 +391,7 @@ Toets.start({
         return isKwadraat(c2) ? { v, svg, uitwerking, vakjes: [{ voor: z(1, 2) + " =", juist: Math.sqrt(c2) }] }
           : { v, svg, uitwerking, vakjes: [{ voor: z(1, 2) + " = √", juist: c2 }], hint: "Geef het exacte antwoord: typ het getal onder het wortelteken." };
       } },
-      { type: "som", bron: "pyth", maak(h) { // rechthoekszijde
+      { type: "som", sleutel: "pyth.2", bron: "pyth", maak(h) { // rechthoekszijde
         const N = h.kies(NAMEN); let a, c, b2;
         if (h.getal(0, 1)) { const t = h.kies(TRIPELS), k = h.kies([1, 1, 2]); a = h.kies([t[0], t[1]]) * k; c = t[2] * k; }
         else { do { c = h.getal(4, 15); a = h.getal(1, c - 1); } while (isKwadraat(c * c - a * a)); }
@@ -405,13 +405,13 @@ Toets.start({
         return isKwadraat(b2) ? { v, svg, uitwerking, vakjes: [{ voor: z(0, 2) + " =", juist: Math.sqrt(b2) }] }
           : { v, svg, uitwerking, vakjes: [{ voor: z(0, 2) + " = √", juist: b2 }], hint: "Geef het exacte antwoord: typ het getal onder het wortelteken." };
       } },
-      { type: "som", bron: "pyth", maak(h) { // wortel vereenvoudigen
+      { type: "som", sleutel: "pyth.3", bron: "pyth", maak(h) { // wortel vereenvoudigen
         const k = h.getal(2, 6), m = h.kies([2, 3, 5, 6, 7, 10]), n = k * k * m;
         const v = `Schrijf √${n} zo eenvoudig mogelijk.`, uitwerking = [`√${n} = √(${k * k} · ${m}) = √${k * k} · √${m} = ${k}√${m}`];
         if (mc(h)) return { type: "mc", v, uitwerking, juist: `${k}√${m}`, fout: [`${k * k}√${m}`, `${m}√${k}`, `${k}√${k * m}`, `${m}√${k * k}`], uitleg: `Zoek het grootste kwadraat in ${n}: dat is ${k * k}.` };
         return { v, vakjes: [{ juist: k, na: "√" }, { juist: m }], uitwerking, hint: `Bijvoorbeeld √27 = 3√3: typ 3 en 3.` };
       } },
-      { type: "som", bron: "pyth", maak(h) { // lijnstuk op roosterpapier
+      { type: "som", sleutel: "pyth.4", bron: "pyth", maak(h) { // lijnstuk op roosterpapier
         const dx = h.getal(1, 5), dy = h.getal(1, 4), x0 = h.getal(0, 5 - dx), y0 = h.getal(0, 4 - dy), omhoog = h.getal(0, 1);
         const A = [x0, omhoog ? y0 : y0 + dy], B = [x0 + dx, omhoog ? y0 + dy : y0], L = dx * dx + dy * dy;
         let svg = `<svg viewBox="0 0 220 180" width="250" role="img" aria-label="Lijnstuk op roosterpapier"><g fill="#999">`;
@@ -424,7 +424,7 @@ Toets.start({
           hint: isKwadraat(L) ? undefined : "Geef het exacte antwoord: typ het getal onder het wortelteken.",
           uitwerking: [`Teken een rechthoekige driehoek met rechthoekszijden ${dx} (horizontaal) en ${dy} (verticaal)`, `AB² = ${dx}² + ${dy}² = ${dx * dx} + ${dy * dy} = ${L}`, `AB = ${wortel(L)}`] };
       } },
-      { type: "som", bron: "pyth", maak(h) { // welke zijde is de schuine zijde
+      { type: "som", sleutel: "pyth.5", bron: "pyth", maak(h) { // welke zijde is de schuine zijde
         const N = h.kies(NAMEN), i = h.getal(0, 2), r = N[i], rest = N.replace(r, "");
         return { type: "mc", v: `In driehoek ${N} is ∠${r} = 90°. Welke zijde is de schuine zijde?`, juist: rest,
           fout: [r + rest[0], r + rest[1]], uitleg: `De schuine zijde ligt tegenover de rechte hoek bij ${r}. Dat is de zijde zonder ${r}: ${rest}.` };
@@ -433,7 +433,7 @@ Toets.start({
 
     /* ======================= 5.2 Toepassingen ======================= */
     { id: "toep", titel: "5.2 Toepassingen in het platte vlak", onderwerpen: [
-      { type: "som", bron: "toep", maak(h) { // dakrand van een huis
+      { type: "som", sleutel: "toep.1", bron: "toep", maak(h) { // dakrand van een huis
         const w = h.kies([4, 5, 6, 7, 8, 9, 10]), muur = h.kies([2.5, 3, 3.5, 4]), dak = h.kies([1.5, 2, 2.5, 3, 3.5, 4]), H = muur + dak;
         const ce = Math.sqrt((w / 2) ** 2 + dak ** 2);
         const svg = figuur({ punten: { A: [0, 0], B: [w, 0], C: [w, muur], D: [0, muur], E: [w / 2, H], F: [w / 2, muur] },
@@ -444,7 +444,7 @@ Toets.start({
           uitwerking: ["Teken hulplijn EF: driehoek CEF is rechthoekig bij F", `CF = ${g(w)} : 2 = ${g(w / 2)} en EF = ${g(H)} − ${g(muur)} = ${g(dak)}`,
             `CE² = ${g(w / 2)}² + ${g(dak)}² = ${g((w / 2) ** 2)} + ${g(dak ** 2)} = ${g((w / 2) ** 2 + dak ** 2)}`, `CE = √${g((w / 2) ** 2 + dak ** 2)} ≈ ${g(rond(ce, 1))} m`] };
       } },
-      { type: "som", bron: "toep", maak(h) { // oppervlakte gelijkbenige driehoek
+      { type: "som", sleutel: "toep.2", bron: "toep", maak(h) { // oppervlakte gelijkbenige driehoek
         const k = h.getal(2, 6), s = k + h.getal(1, 6), h2 = s * s - k * k, hoogte = Math.sqrt(h2);
         const svg = figuur({ punten: { A: [0, 0], B: [2 * k, 0], C: [k, hoogte], D: [k, 0] }, lijnen: [["A", "B"], ["B", "C"], ["C", "A"]], vlak: ["A", "B", "C"],
           stippel: [["C", "D"]], haak: [["D", "B", "C"]], maten: [["A", "B", String(2 * k)], ["A", "C", String(s)], ["B", "C", String(s)]] });
@@ -454,7 +454,7 @@ Toets.start({
           uitwerking: ["Teken hulplijn CD: de hoogte. D ligt midden op AB", `CD² + ${k}² = ${s}², dus CD² = ${s * s} − ${k * k} = ${h2}`, `CD = ${wortel(h2)}`,
             `Oppervlakte = ½ · ${2 * k} · ${wortel(h2)} = ${ex} ≈ ${g(rond(k * hoogte, 1))}`] };
       } },
-      { type: "som", bron: "toep", maak(h) { // twee driehoeken (opgave 74)
+      { type: "som", sleutel: "toep.3", bron: "toep", maak(h) { // twee driehoeken (opgave 74)
         const a = h.getal(2, 6), d = a + h.getal(2, 7), e = h.getal(1, 4), ac2 = d * d - a * a, bc2 = ac2 + (a + e) ** 2;
         const svg = figuur({ punten: { A: [0, 0], C: [Math.sqrt(ac2), 0], D: [0, -a], B: [0, -(a + e)] }, lijnen: [["A", "C"], ["A", "B"], ["B", "C"], ["D", "C"]],
           haak: [["A", "C", "B"]], maten: [["A", "D", String(a)], ["D", "B", String(e)], ["D", "C", String(d)]] });
@@ -464,7 +464,7 @@ Toets.start({
           uitwerking: [`Driehoek ADC: AC² + ${a}² = ${d}², dus AC² = ${d * d} − ${a * a} = ${ac2}`, `AB = ${a} + ${e} = ${a + e}`,
             `Driehoek ABC: BC² = AC² + AB² = ${ac2} + ${(a + e) ** 2} = ${bc2}`, `BC = ${wortel(bc2)}`] };
       } },
-      { type: "som", bron: "toep", maak(h) { // praktijk: tokkelen of ladder
+      { type: "som", sleutel: "toep.4", bron: "toep", maak(h) { // praktijk: tokkelen of ladder
         if (h.getal(0, 1)) {
           const hoog = h.kies([60, 75, 80, 90, 100, 110, 120]), hor = h.kies([150, 180, 200, 220, 250, 280, 300]), L = Math.sqrt(hoog * hoog + hor * hor);
           return { v: `Je tokkelt vanaf een hoogte van ${hoog} m naar beneden langs een strak gespannen lijn. Je overbrugt een horizontale afstand van ${hor} m. Bereken de lengte van de lijn in meters nauwkeurig.`,
@@ -478,7 +478,7 @@ Toets.start({
           vakjes: [{ voor: "hoogte ≈", na: "m", ...afgerond(hg, 1) }],
           uitwerking: ["De ladder is de schuine zijde", `hoogte² + ${g(voet)}² = ${g(L)}²`, `hoogte² = ${g(L * L)} − ${g(voet * voet)} = ${g(rond(L * L - voet * voet, 4))}`, `hoogte ≈ ${g(rond(hg, 1))} m`] };
       } },
-      { type: "som", bron: "toep", maak(h) { // schuin oversteken
+      { type: "som", sleutel: "toep.5", bron: "toep", maak(h) { // schuin oversteken
         const l = h.kies([40, 50, 60, 80, 90, 100, 120]), b = h.kies([20, 25, 30, 35, 45, 50]), d = Math.sqrt(l * l + b * b), winst = l + b - d;
         return { v: `Een grasveld is een rechthoek van ${l} m bij ${b} m. Je loopt schuin over het veld van de ene hoek naar de overkant, in plaats van langs twee zijden. Hoeveel meter loop je minder? Rond af op één decimaal.`,
           vakjes: [{ voor: "", na: "m minder", ...afgerond(winst, 1) }],

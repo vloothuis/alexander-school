@@ -968,3 +968,36 @@ func TestTekenknoppen(t *testing.T) {
 		t.Errorf("%d vakjes met knoppen, verwacht 2", n)
 	}
 }
+
+// Elke vraag in een sessie kent haar id en dat van het onderdeel, ook in een
+// nieuwe sessie met de foute vragen.
+func TestVraagKentID(t *testing.T) {
+	tt := testToets().Toetsen[0]
+	for _, modus := range []sessie.Modus{sessie.ModusToets, sessie.ModusOefen} {
+		s := &sessie.Sessie{Modus: modus, Code: 7, Delen: []string{"alles"}}
+		if err := vul(s, tt, nepSommen{}); err != nil {
+			t.Fatal(err)
+		}
+		vragen := s.Vragen
+		if s.Oefen != nil {
+			vragen = s.Oefen.Rij
+		}
+		gezien := map[string]bool{}
+		for _, v := range vragen {
+			if v.Item.OnderdeelID != "OD-1" || !strings.HasPrefix(v.Item.VraagID, "VR-") || gezien[v.Item.VraagID] {
+				t.Errorf("%s: vraag %q, onderdeel %q", modus, v.Item.VraagID, v.Item.OnderdeelID)
+			}
+			gezien[v.Item.VraagID] = true
+		}
+	}
+}
+
+// Twee kaarten met dezelfde term hebben elk een eigen bakje.
+func TestKaartOpID(t *testing.T) {
+	k := &sessie.Kaarten{Bakjes: map[string]int{}, Stapel: []int{0, 1},
+		Alle: []toets.Begrip{{ID: "BG-1", Term: "blad"}, {ID: "BG-2", Term: "blad"}}}
+	k.Volgende(true)
+	if k.Bakje("BG-1") != 1 || k.Bakje("BG-2") != 0 {
+		t.Errorf("bakjes %v", k.Bakjes)
+	}
+}

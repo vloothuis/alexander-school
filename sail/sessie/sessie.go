@@ -99,7 +99,7 @@ type Oefenen struct {
 type Kaarten struct {
 	Alle     []toets.Begrip
 	Stapel   []int          // plekken in Alle; de eerste is de kaart van nu
-	Bakjes   map[string]int // per term: 0 tot 5
+	Bakjes   map[string]int // per id van het begrip: 0 tot 5
 	Gedaan   int
 	Andersom bool
 	// Beurt telt elke getoonde kaart in de sessie. Het blok-id van de kaart
@@ -108,14 +108,14 @@ type Kaarten struct {
 	Beurt int
 }
 
-// Bakje geeft het bakje van een term.
-func (k *Kaarten) Bakje(term string) int { return k.Bakjes[term] }
+// Bakje geeft het bakje van een begrip.
+func (k *Kaarten) Bakje(id string) int { return k.Bakjes[id] }
 
 // Gekend telt de begrippen in bakje 3 of hoger.
 func (k *Kaarten) Gekend() int {
 	n := 0
 	for _, b := range k.Alle {
-		if k.Bakjes[b.Term] >= 3 {
+		if k.Bakjes[b.ID] >= 3 {
 			n++
 		}
 	}
@@ -128,11 +128,11 @@ func (k *Kaarten) Volgende(wist bool) {
 		return
 	}
 	nu := k.Stapel[0]
-	term := k.Alle[nu].Term
+	id := k.Alle[nu].ID
 	if wist {
-		k.Bakjes[term] = min(5, k.Bakjes[term]+1)
+		k.Bakjes[id] = min(5, k.Bakjes[id]+1)
 	} else {
-		k.Bakjes[term] = 0
+		k.Bakjes[id] = 0
 	}
 	k.Stapel = k.Stapel[1:]
 	k.Gedaan++

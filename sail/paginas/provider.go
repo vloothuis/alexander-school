@@ -322,7 +322,7 @@ func vul(s *sessie.Sessie, t *toets.Toets, sommen toets.Sommen) error {
 // nieuweRonde schudt de kaarten, met de kaarten in een laag bakje eerst.
 func nieuweRonde(k *sessie.Kaarten) {
 	k.Stapel = rand.Perm(len(k.Alle))
-	slices.SortStableFunc(k.Stapel, func(a, b int) int { return k.Bakje(k.Alle[a].Term) - k.Bakje(k.Alle[b].Term) })
+	slices.SortStableFunc(k.Stapel, func(a, b int) int { return k.Bakje(k.Alle[a].ID) - k.Bakje(k.Alle[b].ID) })
 	k.Gedaan = 0
 	k.Beurt++
 }

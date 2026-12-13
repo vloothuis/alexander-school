@@ -71,15 +71,24 @@ Gebruik het volledige pad: met `go.work` test `./...` ook rela en Halyard.
 Vanuit de hoofdmap van de repo:
 
 ```bash
-rm -rf toetsen/entities toetsen/relations toetsen/custom
-```
-
-```bash
 node sail/omzetten/omzetten.js
 ```
 
-De id's zijn vast per vraag, dus opnieuw omzetten geeft dezelfde bestanden.
-Controleer het resultaat met `rela analyze all` in `toetsen/`.
+Het script zet alleen toetsen om die nog niet in `toetsen/` staan. Een toets
+die er al staat, onderhoud je in `toetsen/` zelf. Verwijder hem niet om hem
+opnieuw om te zetten: elke vraag krijgt dan een nieuw id. Een nieuwe toets zet
+je eerst in de lijst `TOETSEN` boven in het script.
+
+Een vraag houdt haar id als je de tekst verbetert of haar verplaatst. Maak een
+nieuwe vraag als de betekenis verandert.
+
+Elke som in een sommen-script heeft een eigen `sleutel`, zoals `"lin.5"`. Een
+vraag verwijst daarnaar met `generator`. Verander een sleutel niet. Een som
+zonder sleutel, of met een dubbele, doet niet mee; de server meldt dat in het
+logboek.
+
+Controleer het resultaat met `rela analyze all` in `toetsen/`, en test het
+script met `node --test sail/omzetten/`.
 
 ## Licenties
 
