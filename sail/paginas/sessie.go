@@ -15,7 +15,7 @@ import (
 
 // sessiePagina bouwt de pagina van een sessie. Aanroepen met s.Mu.
 func sessiePagina(s *sessie.Sessie, t *toets.Toets, path string, caps manifest.Caps) *halyard.Page {
-	b := nieuw(caps, path, t.Titel, strconv.Itoa(s.Versie+1))
+	b := nieuw(caps, path, t.Titel, strconv.Itoa(s.Positie()))
 	switch s.Modus {
 	case sessie.ModusOefen:
 		oefenPagina(b, s, t)
@@ -28,19 +28,40 @@ func sessiePagina(s *sessie.Sessie, t *toets.Toets, path string, caps manifest.C
 		b.tekst("meldingen", "Niet alle vragen werken", md(strings.Join(s.Meldingen, "; ")),
 			"Deze vragen konden niet gemaakt worden: "+strings.Join(s.Meldingen, "; "), "warning")
 	}
-	b.actie(open("stop", "Stoppen", "/toets/"+t.ID, ""))
+	if s.Modus == sessie.ModusToets {
+		info(b, s, t)
+	}
+	b.terug("stop", "Stoppen", "/toets/"+t.ID, "")
 	return b.p
 }
 
+// info zegt onderaan hoe een leerling een probleem meldt. De link zelf staat
+// nooit in de tekst: daarvoor is de actie "Kopieer". Alleen de webclient
+// kopieert een link; een andere client kopieert de titel en de code. Een client zonder
+// die actie krijgt alleen de toetscode.
 func info(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	link := deelLink(s, t)
-	b.tekst("info", fmt.Sprintf("Toetscode %d", s.Code),
-		"Probleem met een vraag? Geef je docent deze link. Wie hem opent, kan precies dezelfde toets starten:  \n`"+link+"`",
-		"Probleem met een vraag? Geef je docent deze link: "+link, "")
+	code := strconv.FormatUint(uint64(s.Code), 10)
+	tekst := "Geef je docent de toetscode: " + code + "."
+	kopieer := b.caps.Has(vocab.TypeCopyV1)
+	switch {
+	case kopieer:
+		tekst = "Stuur deze toets naar je docent. De toetscode is " + code + "."
+	case strings.Contains(link, "&"):
+		// De code geeft alleen met dezelfde keuzes dezelfde toets. De link
+		// vult die keuzes in, de code niet.
+		tekst += " Vertel ook welke onderdelen en welk aantal vragen je koos."
+	}
+	b.tekst("info", "Probleem met een vraag?", tekst, tekst, "")
+	if kopieer {
+		if a, ok := vocab.Copy("kopieer", "Kopieer", vocab.CopyV1{Text: t.Titel + ", toetscode " + code, Path: link}); ok {
+			a.Scope = blokScope("info")
+			b.actie(a)
+		}
+	}
 }
 
 func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
-	info(b, s, t)
 	if s.Nagekeken {
 		uitslag(b, s, t)
 	}
@@ -54,10 +75,11 @@ func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			}
 			nr = i + 1
 			sleutel := "q" + strconv.Itoa(nr)
+			eerste := len(b.p.Blocks)
+			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID}, t.BronTekst)
 			if start == "" {
-				start = sleutel
+				start = b.p.Blocks[eerste].ID
 			}
-			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID, toets: true}, t.BronTekst)
 			eind = b.p.Blocks[len(b.p.Blocks)-1].ID
 		}
 		b.ouder = ""
@@ -76,7 +98,7 @@ func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			break
 		}
 	}
-	b.actie(open("nieuw", "Nieuwe toets", "/toets/"+t.ID, "main"))
+	b.terug("nieuw", "Nieuwe toets", "/toets/"+t.ID, "main")
 }
 
 // nakijkVraag waarschuwt voor vragen zonder antwoord.

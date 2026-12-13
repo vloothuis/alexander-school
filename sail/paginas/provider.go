@@ -86,13 +86,13 @@ func verlopen(path string, caps manifest.Caps) *halyard.Page {
 	b := nieuw(caps, path, "Deze toets is niet meer open", "1")
 	b.tekst("weg", "Verlopen", "Deze toets bestaat niet meer. Een toets verloopt na 4 uur, of als de server opnieuw start. Kies hieronder een nieuwe toets.",
 		"Deze toets bestaat niet meer. Een toets verloopt na 4 uur, of als de server opnieuw start.", "")
-	b.actie(open("naarStart", "Alle toetsen", "/", "main"))
+	b.terug("naarStart", "Alle toetsen", "/", "main")
 	return b.p
 }
 
 func index(cat *toets.Catalogus, caps manifest.Caps) *halyard.Page {
 	b := nieuw(caps, "/", "Oefentoetsen", "1")
-	b.tekst("intro", "Oefentoetsen", "Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard.",
+	b.tekst("intro", "", "Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard.",
 		"Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard.", "")
 	var periode, eerste, laatste string
 	sluit := func() {
@@ -162,7 +162,7 @@ func startscherm(t *toets.Toets, path string, q url.Values, caps manifest.Caps) 
 		"pattern": "[0-9]*", "placeholder": "leeg = nieuw", "help": "Met dezelfde code en dezelfde keuzes krijg je precies dezelfde toets."}, "")
 	b.formulier("form:start", "Instellingen", "in:modus", "in:code")
 	b.actie(halyard.Action{ID: "start", Kind: halyard.KindSubmit, Label: "Start", Weight: "main", Form: "form:start", Scope: markupScope("form:start")})
-	b.actie(open("terug", "Alle toetsen", "/", ""))
+	b.terug("terug", "Alle toetsen", "/", "")
 	return b.p
 }
 
@@ -343,22 +343,31 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	page := sessiePagina(s, t, sub.Path, caps)
-	a, problem := server.Check(page, sub)
-	if problem != nil {
+	naam, sleutel, _ := strings.Cut(sub.Action, ":")
+	if _, problem := server.Check(page, sub); problem != nil {
+		if problem.Code == halyard.CodeUnknownAction && (naam == actieBewaar || naam == actieControleer) {
+			// Een late klik: de vraag is klaar en heeft geen acties meer.
+			problem.Detail = "Deze vraag is al nagekeken."
+		}
 		return &halyard.Outcome{Outcome: halyard.Refused, Refused: []halyard.Problem{*problem}}, nil
 	}
-	naam, sleutel, _ := strings.Cut(a.ID, ":")
 	var out *halyard.Outcome
+	var v *sessie.Vraag
 	switch naam {
 	case actieBewaar, actieControleer:
-		v := vraagVan(s, sleutel)
-		if v == nil {
+		if v = vraagVan(s, sleutel); v == nil {
 			return refused(halyard.CodeUnknownAction, "", "Deze vraag bestaat niet."), nil
+		}
+		mc := v.Item.Q.Soort == toets.MC
+		if mc && verouderd(v, sub.Position) {
+			return refused(halyard.CodeStale, "/values/"+invoerNaam(sleutel, toets.VeldAntwoord),
+				"Je vorige antwoord is al nagekeken. Kies opnieuw."), nil
 		}
 		if o := bewaar(v, sleutel, sub.Values); o != nil {
 			return o, nil
 		}
-		if naam == actieBewaar {
+		// Een gekozen antwoord bij meerkeuze wordt meteen nagekeken.
+		if naam == actieBewaar && !(mc && v.Antwoord[toets.VeldAntwoord] != "") {
 			// Ook een bewaarde waarde geeft een nieuwe positie. Anders houdt
 			// de client zijn oude pagina en toont het vakje de oude waarde.
 			out = &halyard.Outcome{Outcome: halyard.Stored}
@@ -390,9 +399,25 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 		return refused(halyard.CodeUnknownAction, "", "Deze actie bestaat niet."), nil
 	}
 	s.Raak()
+	if v != nil && v.Pogingen > 0 && v.PositieNa == 0 {
+		v.PositieNa = s.Positie()
+	}
 	nieuwe := sessiePagina(s, t, sub.Path, caps)
 	out.Frame = &halyard.Frame{Position: nieuwe.Position, Page: nieuwe}
 	return out, nil
+}
+
+// verouderd meldt of een submit komt van een pagina van voor de eerste
+// poging. De leerling zag de uitslag dan nog niet: het is een tweede snelle
+// klik, een ander tabblad, of een herhaling na een verloren antwoord. Zo'n
+// submit mag de tweede poging niet gebruiken. Een positie die geen getal
+// is, telt als oud.
+func verouderd(v *sessie.Vraag, positie string) bool {
+	if v.Pogingen == 0 {
+		return false
+	}
+	n, err := strconv.Atoi(positie)
+	return err != nil || n < v.PositieNa
 }
 
 // vraagVan zoekt de vraag bij een sleutel: "q3" in een toets, "q0" bij oefenen.
@@ -427,7 +452,11 @@ func bewaar(v *sessie.Vraag, sleutel string, waarden map[string]any) *halyard.Ou
 		if q.Soort == toets.MC {
 			t, err := mcTekst(q, v, w)
 			if err != nil {
-				return refused(halyard.CodeInvalid, "/values/"+invoerNaam(sleutel, naam), "Kies een van de antwoorden.")
+				detail := "Kies een van de antwoorden."
+				if errors.Is(err, errGeprobeerd) {
+					detail = "Dit antwoord heb je al geprobeerd. Kies een ander antwoord."
+				}
+				return refused(halyard.CodeInvalid, "/values/"+invoerNaam(sleutel, naam), detail)
 			}
 			v.Antwoord[naam] = t
 			continue

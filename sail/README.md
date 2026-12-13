@@ -35,6 +35,11 @@ halyard-components op een commit. Bouw de webclient en de server:
 (cd ui/web && npm ci && npm run build) && go build -o bin/oefentoets ./cmd/oefentoets
 ```
 
+Een debug-build zet de inspector van Halyard altijd aan. Bouw daarvoor de
+webclient met `npm run build:debug` en bouw dan de server. In een gewone build
+staat de inspector uit, tenzij `?inspect` in het adres staat. Zet een
+debug-build niet publiek.
+
 Wil je tegen lokale checkouts bouwen, kopieer dan `go.work.example`
 naar `go.work` en pas de paden aan.
 

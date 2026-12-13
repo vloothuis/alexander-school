@@ -22,8 +22,9 @@ app.asset = (path: string) => base + path;
 app.server = base;
 await import("@sourcehaven/halyard/lit/app");
 // De Halyard-inspector (Outline en Pick) voor wie de pagina's bouwt: altijd
-// in een ontwikkelbuild, anders met ?inspect in het adres. Hij leest alleen
-// en zit in een eigen bestand, dat een leerling niet laadt.
-if (import.meta.env.DEV || new URLSearchParams(location.search).has("inspect")) {
+// in de dev-server en in een debug-build (`npm run build:debug`), anders met
+// ?inspect in het adres. Hij leest alleen en zit in een eigen bestand, dat een
+// leerling niet laadt.
+if (import.meta.env.MODE !== "production" || new URLSearchParams(location.search).has("inspect")) {
   await import("@sourcehaven/halyard/lit/inspect");
 }

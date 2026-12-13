@@ -124,9 +124,37 @@ Elke sessie heeft een slot (mutex). Een poging telt alleen als de teller
 nog klopt, dus een dubbele klik of twee tabbladen geven geen derde poging.
 
 Het sessie-id staat in het pad. Wie dat pad heeft, kan verder in die
-sessie. Daarom toont de sessiepagina de link naar het startscherm met de
-toetscode (`/toets/{id}?code=…`) als de link om te delen, niet het
-sessiepad.
+sessie. De link om te delen is daarom het startscherm met de toetscode
+(`/toets/{id}?code=…`), niet het sessiepad.
+
+Die link staat niet als tekst op de pagina. Onderaan een toets, ook na het
+nakijken, staat het blok "Probleem met een vraag?" met de toetscode. Het
+blok heeft de actie "Kopieer", van de soort `halyard-components.copy@1`.
+De webclient kopieert het webadres van `path`; een client zonder webadres
+kopieert `text`. De app stuurt de actie alleen als de caps de soort bevatten.
+Anders noemt het blok alleen de code. Een docent vult die in op het
+startscherm, bij "Toetscode". De code geeft alleen met dezelfde onderdelen
+en hetzelfde aantal dezelfde toets. Week de leerling daarvan af, dan vraagt
+het blok om die keuzes erbij te noemen. De link vult ze zelf in.
+
+### Teruggaan
+
+Een actie die teruggaat, zet geen nieuw scherm op de stapel van de client.
+Ze is van kind `dismiss` met `until`, als de caps `nav@1` bevatten (core
+10.1). De client haalt dan alle schermen boven `until` weg. Zonder `nav@1`
+is het een gewone `open`, zoals de terugval van core 10.1.
+
+| Actie | Gaat terug naar |
+|---|---|
+| "Stoppen" en "Nieuwe toets" op een sessie | het startscherm van de toets |
+| "Alle toetsen" op het startscherm en op een verlopen sessie | `/` |
+
+Na "Stoppen" komt "terug" dus niet opnieuw in de toets. Staat het
+startscherm niet op de stapel, bijvoorbeeld na een gedeelde link met een
+code, dan vervangt de client de sessie door het startscherm. Een toets
+starten en "Alleen foute vragen opnieuw" openen wel een nieuw scherm. Vanuit
+de nieuwe ronde gaat "terug" naar de uitslag van de vorige; "Stoppen" haalt
+beide weg.
 
 De samenstelling hangt af van de toetscode, net als nu. Dezelfde code en
 keuzes geven dezelfde toets. De schudlogica is een port van `toets.js` naar
@@ -142,16 +170,43 @@ tolerant zoeken bij open vragen, de spellingniveaus, invulvragen, getallen
 lezen bij sommen, en de twee pogingen. De tests nemen de gevallen over
 uit de README.
 
-Per vraag is er een Halyard-formulier met twee acties:
+Per vraag is er een Halyard-formulier. De titel van het formulier is de
+vraag. Heeft een vraag één vakje zonder eigen naam (meerkeuze, open vraag,
+tijdlijn), dan is de vraag ook het label van dat vakje. De client verbergt
+een label dat gelijk is aan de titel van het formulier (core 6.5). Een
+schermlezer leest het als naam van het vakje. De soort
+vraag staat er niet bij. Alleen wat de leerling moet weten, staat als hulp
+bij het vakje: "Gebruik vaktermen." bij een open vraag, en of de spelling
+telt.
+
+Het formulier heeft deze acties:
 
 - een autosave-actie (`commit: change`). Die bewaart elk antwoord in de
   sessie zodra de leerling een vakje verlaat. Zo telt "Nakijken" ook de
   antwoorden die niet gecontroleerd zijn; Halyard stuurt waarden immers
   alleen mee met het eigen formulier;
-- de knop "Controleer". Een meerkeuzevraag in de toetsmodus heeft die
-  knop niet: de leerling klikt een antwoord aan, dat wordt bewaard en bij
-  "Nakijken" nagekeken, zoals in de statische versie. In de oefenmodus
-  blijft de knop, zodat een verkeerde klik geen poging kost.
+- de knop "Controleer". Een meerkeuzevraag heeft die knop niet, ook niet in
+  de oefenmodus. Daar kijkt de autosave-actie het gekozen antwoord meteen
+  na, op dezelfde manier als "Controleer". Een leeg antwoord telt niet.
+
+Bij meerkeuze geldt ook de regel van twee pogingen:
+
+- Na een eerste fout antwoord blijven alle opties in beeld. Het geprobeerde
+  antwoord krijgt het oordeel fout. Nog een keer kiezen wordt geweigerd met
+  `invalid` en kost geen poging.
+- De sessie onthoudt bij de vraag de positie van de pagina vlak na de eerste
+  poging. Een submit met een oudere positie komt van een pagina waarop de
+  uitslag nog niet stond: een tweede snelle klik, een ander tabblad, of
+  dezelfde submit opnieuw na een verloren antwoord. De server weigert hem
+  met `stale`, voordat er iets verandert. De client gooit zijn keuze dan weg
+  en haalt de pagina op. Een positie die geen getal is, telt als oud.
+  Een token per veld (`preconditions`) helpt hier niet: bij een wachtende
+  submit neemt de client het nieuwe token uit zijn eigen vorige antwoord
+  (core 7.3, regel 10).
+- Een goed antwoord of een tweede fout antwoord is definitief, ook in een
+  toets. Een submit daarna krijgt `unknown_action`.
+- "Nakijken" na één foute keuze maakt de vraag af. De feedback noemt dan die
+  keuze.
 
 De server kijkt na wat in de sessie staat, nooit een waarde van een
 alleen-lezen vakje uit het verzoek. Hij stuurt antwoorden altijd terug als
@@ -166,7 +221,15 @@ De server antwoordt met de pagina waarin die vraag is bijgewerkt:
 
 De feedback staat in een gekleurd vlak (`surface@1`, `well`, met de toon),
 met ✔ of ✘ in de titel. Een decoratie mag een client negeren. Daarom staat
-goed of fout ook altijd als tekst in de feedback.
+goed of fout ook altijd als tekst in de feedback, met het gekozen antwoord
+("Jij koos: …").
+
+Bij meerkeuze staat het oordeel ook op de rondjes (`verdict@1`), als de caps
+dat bevatten: fout op elk geprobeerd antwoord, en goed op het juiste. Goed
+gaat pas mee als de vraag klaar is. Na de eerste foute poging staat alleen
+fout op het geprobeerde antwoord. Paragraaf 8.3 van de vocabulary staat een
+oordeel pas toe als het antwoord definitief is. Daar wijken we van af: dat
+dit ene antwoord fout is, staat al vast en is al gezegd in de feedback.
 
 ## 5. Nieuwe onderdelen in halyard-components
 
@@ -196,11 +259,11 @@ Drie dingen ontbreken:
 3. **Invoertype `halyard-components.radio`**: één keuze, met alle keuzes
    tegelijk in beeld, zoals de meerkeuzevragen in de statische versie.
    De waarden zijn letters (`a`, `b`, …) naar de plek van de optie in de
-   vraag, niet naar de plek in de getoonde lijst. Zo wijst een letter na
-   een uitgesloten optie nog naar dezelfde optie. De server accepteert
-   alleen een letter die nu getoond wordt (`vocab.ParseRadio`); een
-   andere waarde krijgt `invalid`. Een klik bewaart meteen; met de
-   pijltjestoetsen wordt pas bewaard als de focus de keuzes verlaat. De
+   vraag. Na een fout antwoord blijven alle opties staan. De server
+   accepteert alleen een letter van een optie (`vocab.ParseRadio`) die nog
+   niet geprobeerd is; een andere waarde krijgt `invalid`. Een klik wordt
+   meteen bewaard en nagekeken. Met de pijltjestoetsen gebeurt dat pas bij
+   spatie, of als de focus de keuzes verlaat. De
    app zet de letters niet in `help`: alleen de webclient komt langs de
    Origin-controle (hoofdstuk 6).
 
@@ -244,9 +307,11 @@ rela-project.
 | Veel sessies maken om het geheugen te vullen. | Hoogstens 5000 sessies en 64 MB. De grootte van een sessie wordt bij de start berekend met elk vakje op zijn maximum en elke oefenvraag met al zijn herhalingen, zodat een sessie daarna niet boven zijn deel groeit. Is het vol, dan weigert de server een nieuwe sessie; lopende sessies blijven. Wegdrukken van oude sessies zou een aanvaller lopende leerlingen laten weggooien. Een sessie verloopt na 4 uur zonder gebruik en hoe dan ook na 12 uur. De proxy begrenst per IP-adres. Getest in `sessie`. |
 | Veel sessies starten om de CPU te belasten met sommen. | Scripts zijn vooraf gecompileerd; hoogstens 4 sommen tegelijk, 200 ms per som. |
 | Een poging te veel door gelijktijdige verzoeken. | Een slot per sessie; de teller wordt onder het slot gecontroleerd. |
+| Twee snelle klikken, of een herhaald verzoek na een verloren antwoord, gebruiken bij meerkeuze beide pogingen. | Een submit met een positie van voor de eerste poging wordt geweigerd met `stale` en verandert niets (`TestMeerkeuzeVerouderd`). Wie de positie vervalst, gebruikt alleen zijn eigen tweede poging. |
+| Het juiste antwoord lekt na de eerste foute poging. | Het oordeel goed, de uitleg en het juiste antwoord gaan pas mee als de vraag klaar is (`TestMeerkeuzeVerklaptNiets`). |
 | Een leerling past een alleen-lezen waarde aan in het verzoek. | De server kijkt na uit de sessie en negeert waarden van alleen-lezen vakjes. |
 | Grote invoer. | Halyard begrenst de body. De app begrenst per veld: open 2000 tekens, invulvak 60, som 30, volgorde 200. |
-| Een meerkeuzeoptie kiezen die al is uitgesloten, of een onbekende waarde sturen. | De server leest een meerkeuzewaarde alleen als een letter die nu getoond wordt (`mcTekst`, getest). Elke andere waarde, ook de tekst van een optie, krijgt `invalid`. |
+| Een meerkeuzeoptie kiezen die al geprobeerd is, of een onbekende waarde sturen. | De optie staat nog in beeld, dus de server weigert haar zelf. `mcTekst` leest alleen een letter van een optie die nog niet geprobeerd is (getest). Elke andere waarde, ook de tekst van een optie, krijgt `invalid` en kost geen poging. |
 | De sessie van een ander raden of overnemen. | Sessie-id van 128 bits. Een sessie bevat geen naam of andere persoonsgegevens, alleen antwoorden. |
 | Script-injectie via antwoorden. | Halyard-clients tonen tekst altijd als tekst; Markdown toont geen ruwe HTML. Waar de app een antwoord in Markdown terugtoont ("Jij koos: …"), gaat het eerst door `md()`: die maakt van elk regeleinde (ook `\r`, U+0085, U+2028, U+2029) een gewone regel en zet een backslash voor elk teken dat opmaak, een link of een HTML-commentaar kan beginnen. Getest in `paginas` (`TestMd`). |
 | Een sommen-script hangt of crasht. | goja draait met een tijdslimiet van 200 ms per som en zonder `require`, bestanden of netwerk. Een fout geeft een melding bij die vraag, niet een kapotte server. Scripts zijn code van docenten met schrijfrecht op de repo, net als nu. |

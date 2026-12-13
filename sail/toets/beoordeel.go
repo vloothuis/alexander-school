@@ -204,31 +204,6 @@ func (in *Instantie) JuisteWaarde(i int) string {
 	return strings.Join(v.Juist, " / ")
 }
 
-// Typenaam is wat er naast de vraag staat.
-func (in *Instantie) Typenaam() string {
-	switch in.Soort {
-	case Som:
-		return "bereken"
-	case MC:
-		return "meerkeuze"
-	case Open:
-		if in.Spelling != nakijken.Tolerant {
-			return "open vraag – gebruik vaktermen – spelling telt"
-		}
-		return "open vraag – gebruik vaktermen"
-	case Koppel:
-		return "koppelen"
-	case Volgorde:
-		if in.Tijdlijn {
-			return "tijdlijn"
-		}
-		return "volgorde"
-	case Vervoeg:
-		return "invullen – spelling telt"
-	}
-	return ""
-}
-
 // Komma schrijft een score met een komma: 0,5.
 func Komma(x float64) string {
 	s := strconv.FormatFloat(float64(int(x*100+0.5))/100, 'f', -1, 64)

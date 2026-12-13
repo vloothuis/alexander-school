@@ -1,6 +1,7 @@
 package paginas
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard-components/go/vocab"
 	halyard "github.com/vloothuis-lieuwes/halyard/go"
 
+	nk "github.com/vloothuis/alexander-school/sail/nakijken"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/toets"
 )
@@ -27,13 +29,10 @@ type vraagOpties struct {
 	sleutel string // "q3"
 	nr      int
 	sid     string // sessie, voor de figuur van een som
-	kopie   int    // telt mee in het pad van een somfiguur
-	// toets: de vraag staat in een toets, die aan het eind wordt nagekeken.
-	// Een meerkeuzevraag krijgt daar geen Controleer: kiezen bewaart.
-	toets bool
 }
 
-// vraag tekent één vraag: tekst, figuur, vakjes, formulier en feedback.
+// vraag tekent één vraag als formulier met de vraag als titel: figuur,
+// vakjes en acties. Daaronder staat de feedback.
 func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string) {
 	q := &v.Item.Q
 	tekst := q.Tekst
@@ -41,16 +40,15 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 		tekst = subscript(tekst)
 	}
 	kop := fmt.Sprintf("%d. %s", o.nr, tekst)
-	b.tekst(o.sleutel, kop, fmt.Sprintf("*%s*", md(q.Typenaam())), q.Typenaam(), "")
+	eerste := len(b.p.Blocks)
 	if q.SVG != "" {
 		pad := fmt.Sprintf("/sessie/%s/figuur/%s.svg", o.sid, o.sleutel)
-		b.tekst(o.sleutel+":fig", "Figuur", fmt.Sprintf("![Figuur bij vraag %d](%s)", o.nr, pad), "Figuur: zie de webversie.", "")
+		b.tekst(o.sleutel+":fig", "", fmt.Sprintf("![Figuur bij vraag %d](%s)", o.nr, pad), "Figuur: zie de webversie.", "")
 	}
 	if q.Figuur != "" {
 		pad := "/figuren/" + q.Figuur + ".svg"
-		b.tekst(o.sleutel+":fig2", "Figuur", fmt.Sprintf("![Figuur bij vraag %d](%s)", o.nr, pad), "Figuur: zie de webversie.", "")
+		b.tekst(o.sleutel+":fig2", "", fmt.Sprintf("![Figuur bij vraag %d](%s)", o.nr, pad), "Figuur: zie de webversie.", "")
 	}
-	start, velden := "", 0
 	for i, naam := range q.Namen() {
 		id := o.sleutel + ":" + naam
 		if q.Tijdlijn && v.Vast(naam) {
@@ -59,11 +57,13 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 			b.tijdlijnTekst(id, q, v.Antwoord[naam])
 			continue
 		}
-		if start == "" {
-			start = id
-		}
-		velden++
 		label, props := b.invoer(v, i, naam)
+		if label == "" {
+			// Het enige vakje van de vraag heet zoals de vraag. De client
+			// verbergt een label dat gelijk is aan de titel van het formulier
+			// (core 6.5); voor een schermlezer blijft het de naam.
+			label = kop
+		}
 		props["name"] = invoerNaam(o.sleutel, naam)
 		props["value"] = v.Antwoord[naam]
 		if q.Soort == toets.MC {
@@ -81,17 +81,13 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 		}
 		b.veld(id, label, props, toon, b.oordeel(v)...)
 	}
-	if velden == 0 {
-		b.feedback(v, o, bron)
-		return
-	}
-	eind := o.sleutel + ":" + q.Namen()[len(q.Namen())-1]
 	form := o.sleutel + ":form"
-	b.formulier(form, "Antwoord", start, eind)
+	b.formulier(form, kop, b.p.Blocks[eerste].ID, b.p.Blocks[len(b.p.Blocks)-1].ID)
 	if !v.Klaar {
 		b.actie(halyard.Action{ID: actieBewaar + ":" + o.sleutel, Kind: halyard.KindSubmit, Label: "Bewaar",
 			Commit: "change", Form: form, Scope: markupScope(form)})
-		if !o.toets || q.Soort != toets.MC {
+		// Meerkeuze heeft geen knop: kiezen is nakijken.
+		if q.Soort != toets.MC {
 			label := "Controleer"
 			if v.Pogingen > 0 {
 				label = "Controleer opnieuw"
@@ -103,18 +99,26 @@ func (b *pagina) vraag(v *sessie.Vraag, o vraagOpties, bron func(string) string)
 	b.feedback(v, o, bron)
 }
 
-// oordeel markeert bij een nagekeken meerkeuzevraag het juiste rondje als
-// goed en een ander gekozen rondje als fout. Pas als de vraag klaar is: het
-// verklapt het antwoord. De uitslag staat ook in de feedback eronder.
+// oordeel markeert de rondjes van een meerkeuzevraag: elk antwoord dat de
+// leerling al probeerde als fout, en het juiste als goed. Het juiste pas als
+// de vraag klaar is: eerder verklapt het het antwoord. De uitslag staat ook
+// in de feedback eronder.
 func (b *pagina) oordeel(v *sessie.Vraag) []halyard.Decoration {
 	q := &v.Item.Q
-	if q.Soort != toets.MC || !v.Klaar || !b.caps.Has(vocab.TypeVerdictV1) {
+	if q.Soort != toets.MC || !b.caps.Has(vocab.TypeVerdictV1) {
 		return nil
 	}
-	marks := []vocab.Mark{{Key: mcLetter(q, q.Juist), Mark: vocab.MarkCorrect}}
-	if l := mcLetter(q, v.Antwoord[toets.VeldAntwoord]); l != "" && l != marks[0].Key {
-		marks = append(marks, vocab.Mark{Key: l, Mark: vocab.MarkIncorrect})
+	var marks []vocab.Mark
+	for _, x := range v.Uitgesloten {
+		marks = append(marks, vocab.Mark{Key: mcLetter(q, x), Mark: vocab.MarkIncorrect})
 	}
+	if v.Klaar {
+		if w := v.Antwoord[toets.VeldAntwoord]; w != q.Juist {
+			marks = append(marks, vocab.Mark{Key: mcLetter(q, w), Mark: vocab.MarkIncorrect})
+		}
+		marks = append(marks, vocab.Mark{Key: mcLetter(q, q.Juist), Mark: vocab.MarkCorrect})
+	}
+	// Verdict slaat een lege letter over: geen antwoord.
 	d, ok := vocab.Verdict(marks)
 	if !ok {
 		return nil
@@ -136,18 +140,23 @@ func (b *pagina) tijdlijnTekst(id string, q *toets.Instantie, waarde string) {
 	b.tekst(id, "Jouw volgorde", strings.Join(regels, "\n"), strings.Join(plat, ", "), "")
 }
 
-// invoer geeft het label en de props van vakje i.
+// invoer geeft het label en de props van vakje i. Een leeg label: het vakje
+// heeft geen eigen naam en hoort bij de vraag als geheel.
 func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Props) {
 	q := &v.Item.Q
 	switch q.Soort {
 	case toets.MC:
 		// Geen hulptekst met de letters voor een client zonder rondjes:
 		// alleen de webclient komt langs de Origin-controle (ONTWERP, 6).
-		letters, opties := mcKeuzes(q, v)
-		return "Jouw antwoord", halyard.Props{"input": vocab.InputRadio, "choices": keuzes(letters, opties),
+		letters, opties := mcKeuzes(q)
+		return "", halyard.Props{"input": vocab.InputRadio, "choices": keuzes(letters, opties),
 			"maxLength": len(mcCode(len(q.Opties) - 1))}
 	case toets.Open:
-		return "Jouw antwoord", halyard.Props{"input": "longtext", "maxLength": toets.MaxOpen,
+		hulp := "Gebruik vaktermen."
+		if q.Spelling != nk.Tolerant {
+			hulp += " Spelling telt."
+		}
+		return "", halyard.Props{"input": "longtext", "maxLength": toets.MaxOpen, "help": hulp,
 			"placeholder": "Typ hier je antwoord in hele zinnen…"}
 	case toets.Koppel:
 		return q.Paren[i][0], halyard.Props{"input": "choice", "choices": keuzes(q.Keuzes, q.Keuzes)}
@@ -161,7 +170,7 @@ func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Pr
 			}
 			props := halyard.Props{"input": vocab.InputOrder, "choices": keuzes(waarden, q.Getoond), "maxLength": toets.MaxAnders,
 				"help": "Tik de stappen aan in de goede volgorde (eerste of oudste eerst). Zonder knoppen: typ de nummers met komma's (" + strings.Join(hulp, "; ") + ")."}
-			return "Tijdlijn", props
+			return "", props
 		}
 		n := make([]string, len(q.Stappen))
 		for j := range n {
@@ -182,7 +191,7 @@ func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Pr
 	if label == "" && i > 0 && strings.TrimSpace(q.Vakjes[i-1].Na) != "" {
 		label = "… " + sub(q.Vakjes[i-1].Na)
 	}
-	if label == "" {
+	if label == "" && len(q.Vakjes) > 1 {
 		label = fmt.Sprintf("Vakje %d", i+1)
 	}
 	props := halyard.Props{"input": "text", "maxLength": toets.MaxLengte(q, naam)}
@@ -196,7 +205,8 @@ func (b *pagina) invoer(v *sessie.Vraag, i int, naam string) (string, halyard.Pr
 			voegHulpToe(props, q.Hint)
 		case q.Som:
 			voegHulpToe(props, "Een komma of een breuk zoals 5/2 mag ook.")
-		case q.Soort == toets.Vervoeg:
+		}
+		if q.Soort == toets.Vervoeg {
 			voegHulpToe(props, "Hoofdletters tellen niet, spelling wel.")
 		}
 	}
@@ -211,13 +221,13 @@ func (b *pagina) feedback(v *sessie.Vraag, o vraagOpties, bron func(string) stri
 	}
 	id := o.sleutel + ":fb"
 	if !v.Klaar {
-		var kop string
+		var kop, koos, koosPlat string
 		switch {
 		case q.Soort == toets.MC:
+			// Noem het gekozen antwoord: niet elke client tekent het oordeel.
 			kop = "✘ Dat is niet goed. Kies een ander antwoord."
-			if len(v.Uitgesloten) == 0 {
-				kop = "✘ Je hebt nog niets gekozen."
-			}
+			koos, koosPlat = jijKoos(v)
+			koos, koosPlat = koos+"\n\n", koosPlat+". "
 		case q.Soort == toets.Open:
 			mis := l.M - l.N
 			kop = fmt.Sprintf("✘ Er %s nog %d van de %d begrippen. Vul je antwoord aan.", map[bool]string{true: "ontbreekt", false: "ontbreken"}[mis == 1], mis, l.M)
@@ -227,7 +237,7 @@ func (b *pagina) feedback(v *sessie.Vraag, o vraagOpties, bron func(string) stri
 			kop = fmt.Sprintf("✘ %d van de %d goed. Verbeter de vakjes met ✘.", l.N, l.M)
 		}
 		uitleg := "Je krijgt nog één kans. Wat je nu nog verbetert, telt voor de helft."
-		b.tekst(id, "Nog een kans", "**"+md(kop)+"**\n\n"+md(uitleg), kop+" "+uitleg, "warning")
+		b.tekst(id, "Nog een kans", "**"+md(kop)+"**\n\n"+koos+md(uitleg), kop+" "+koosPlat+uitleg, "warning")
 		return
 	}
 	var r []string // regels Markdown
@@ -243,15 +253,13 @@ func (b *pagina) feedback(v *sessie.Vraag, o vraagOpties, bron func(string) stri
 	kop := ""
 	switch q.Soort {
 	case toets.MC:
-		gekozen := v.Antwoord[toets.VeldAntwoord]
 		if v.Score == 1 {
 			kop = "✔ Goed!"
 		} else {
-			kop = "✘ Fout."
-			if gekozen == "" {
-				kop = "✘ Niet beantwoord."
-			} else {
-				regel("Jij koos: *"+md(gekozen)+"*", "Jij koos: "+gekozen)
+			kop = "✘ Niet beantwoord."
+			if m, p := jijKoos(v); p != "" {
+				kop = "✘ Fout."
+				regel(m, p)
 			}
 			regel("Juiste antwoord: **"+md(q.Juist)+"**", "Juiste antwoord: "+q.Juist)
 		}
@@ -301,10 +309,24 @@ func (b *pagina) feedback(v *sessie.Vraag, o vraagOpties, bron func(string) stri
 	if q.Bron != "" {
 		regel("📖 Hier vind je de uitleg: "+md(q.Bron), "Hier vind je de uitleg: "+q.Bron)
 	}
-	if v.Pogingen > 0 {
+	if v.Pogingen > 0 && !(q.Soort == toets.MC && v.Antwoord[toets.VeldAntwoord] == "") {
 		regel("*Tweede poging: je krijgt "+toets.Komma(v.Punten)+" van 1 punt.*", "Tweede poging: je krijgt "+toets.Komma(v.Punten)+" van 1 punt.")
 	}
 	b.tekst(id, kop, strings.Join(r, "\n\n"), strings.Join(plat, " "), toon)
+}
+
+// jijKoos noemt het laatste meerkeuze-antwoord van de leerling, als Markdown
+// en als tekst. Na een eerste foute poging zonder tweede antwoord is dat het
+// geprobeerde antwoord. Leeg als er niets gekozen is.
+func jijKoos(v *sessie.Vraag) (markdown, plat string) {
+	w := v.Antwoord[toets.VeldAntwoord]
+	if n := len(v.Uitgesloten); w == "" && n > 0 {
+		w = v.Uitgesloten[n-1]
+	}
+	if w == "" {
+		return "", ""
+	}
+	return "Jij koos: *" + md(w) + "*", "Jij koos: " + w
 }
 
 // juisteRegels zegt per paar, stap of vakje wat goed is.
@@ -352,18 +374,13 @@ func voegHulpToe(props halyard.Props, tekst string) {
 	props["help"] = tekst
 }
 
-// mcKeuzes geeft de letters en teksten van de opties die de leerling nog
-// kan kiezen. De letter hoort bij de plek van de optie in q.Opties, niet
-// bij de plek in de lijst die getoond wordt. Zo wijst een letter na een
-// uitgesloten optie nog naar dezelfde optie.
-func mcKeuzes(q *toets.Instantie, v *sessie.Vraag) (letters, opties []string) {
-	for i, x := range q.Opties {
-		if !slices.Contains(v.Uitgesloten, x) {
-			letters = append(letters, mcCode(i))
-			opties = append(opties, x)
-		}
+// mcKeuzes geeft de letters en teksten van alle opties. De letter hoort bij
+// de plek van de optie in q.Opties.
+func mcKeuzes(q *toets.Instantie) (letters, opties []string) {
+	for i := range q.Opties {
+		letters = append(letters, mcCode(i))
 	}
-	return letters, opties
+	return letters, q.Opties
 }
 
 // mcLetter geeft de letter van optie tekst, of "" als die er niet is.
@@ -382,13 +399,21 @@ func mcCode(i int) string {
 	return strconv.Itoa(i + 1)
 }
 
-// mcTekst leest een gekozen letter. Alleen de letters die nu getoond worden,
-// tellen; een andere waarde geeft een fout.
+// errGeprobeerd: de leerling koos een antwoord dat al fout bleek.
+var errGeprobeerd = errors.New("antwoord al geprobeerd")
+
+// mcTekst leest een gekozen letter. Alleen de letters van de opties tellen;
+// een andere waarde geeft een fout. Een antwoord dat al fout bleek, geeft
+// errGeprobeerd.
 func mcTekst(q *toets.Instantie, v *sessie.Vraag, waarde string) (string, error) {
-	letters, opties := mcKeuzes(q, v)
+	letters, opties := mcKeuzes(q)
 	l, err := vocab.ParseRadio(waarde, letters)
 	if err != nil || l == "" {
 		return "", err
 	}
-	return opties[slices.Index(letters, l)], nil
+	w := opties[slices.Index(letters, l)]
+	if slices.Contains(v.Uitgesloten, w) {
+		return "", errGeprobeerd
+	}
+	return w, nil
 }

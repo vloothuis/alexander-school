@@ -96,6 +96,17 @@ func open(id, label, naar, gewicht string) halyard.Action {
 	return halyard.Action{ID: id, Kind: halyard.KindOpen, Label: label, To: naar, Weight: gewicht, Scope: paginaScope()}
 }
 
+// terug gaat terug naar pagina naar, en haalt de schermen daarboven weg.
+// Zo komt "terug" in de client niet opnieuw in een gestopte toets. Een
+// client zonder nav@1 krijgt de terugval van core 10.1: een gewone open.
+func (b *pagina) terug(id, label, naar, gewicht string) {
+	a := open(id, label, naar, gewicht)
+	if b.caps.Has(halyard.NavCap) {
+		a.Kind, a.To, a.Until = halyard.KindDismiss, "", naar
+	}
+	b.actie(a)
+}
+
 func submit(id, label, gewicht string) halyard.Action {
 	return halyard.Action{ID: id, Kind: halyard.KindSubmit, Label: label, Weight: gewicht, Scope: paginaScope()}
 }

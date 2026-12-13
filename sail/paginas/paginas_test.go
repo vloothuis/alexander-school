@@ -2,6 +2,9 @@ package paginas
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -56,7 +59,7 @@ func nieuweProvider() *Provider {
 // alleCaps zijn de caps van de webclient met halyard-components.
 func alleCaps(t *testing.T) manifest.Caps {
 	t.Helper()
-	names := append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeToneV1, vocab.TypeSurfaceV1, vocab.TypeFlashcardV1, vocab.TypeVerdictV1)
+	names := append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeToneV1, vocab.TypeSurfaceV1, vocab.TypeFlashcardV1, vocab.TypeVerdictV1, halyard.NavCap)
 	c, err := manifest.NewCaps(names...)
 	if err != nil {
 		t.Fatal(err)
@@ -201,8 +204,14 @@ func TestPaginasZijnGeldig(t *testing.T) {
 			t.Run("toets", func(t *testing.T) {
 				pg := start(t, p, caps, "toets")
 				for _, a := range pg.Actions {
-					if strings.HasPrefix(a.ID, "bewaar:") {
+					if strings.HasPrefix(a.ID, "bewaar:") && heeftActie(pg, "controleer:"+strings.TrimPrefix(a.ID, "bewaar:")) {
 						pg = doe(t, p, caps, pg, a.ID, nil).Frame.Page
+					}
+				}
+				// Elke meerkeuzevraag twee keer fout: alle oordelen op de pagina.
+				for _, b := range radios(pg) {
+					for _, l := range fouteLetters(b) {
+						pg = kies(t, p, caps, pg, b, l)
 					}
 				}
 				for i := 0; i < 2; i++ {
@@ -232,6 +241,10 @@ func TestPaginasZijnGeldig(t *testing.T) {
 						if strings.HasPrefix(a.ID, "controleer:") || a.ID == "volgende" {
 							actie = a.ID
 						}
+					}
+					if mc := radios(pg); actie == "" && len(mc) == 1 {
+						pg = kies(t, p, caps, pg, mc[0], juisteLetter(mc[0]))
+						continue
 					}
 					if actie == "" {
 						break
@@ -265,7 +278,9 @@ func TestBewaarToontWaarde(t *testing.T) {
 	p := nieuweProvider()
 	pg := start(t, p, caps, "toets")
 	for _, a := range pg.Actions {
-		if !strings.HasPrefix(a.ID, "bewaar:") {
+		// Een gekozen antwoord bij meerkeuze wordt meteen nagekeken: zie
+		// TestMeerkeuzeMeteenNagekeken.
+		if !strings.HasPrefix(a.ID, "bewaar:") || !heeftActie(pg, "controleer:"+strings.TrimPrefix(a.ID, "bewaar:")) {
 			continue
 		}
 		vals := waarden(pg, a)
@@ -329,105 +344,508 @@ func TestMdGrootsteInvoer(t *testing.T) {
 	}
 }
 
-// Een meerkeuzevraag is een radio met een letter per optie. In een toets
-// heeft ze geen Controleer; een letter die niet getoond wordt, of een optie
-// als tekst, wordt geweigerd.
+// radios geeft de meerkeuzevakjes van een pagina.
+func radios(pg *halyard.Page) []halyard.Block {
+	var uit []halyard.Block
+	for _, b := range pg.Blocks {
+		if b.Props["input"] == vocab.InputRadio {
+			uit = append(uit, b)
+		}
+	}
+	return uit
+}
+
+// radio geeft het vakje met de naam van b op pagina pg.
+func radio(t *testing.T, pg *halyard.Page, b halyard.Block) halyard.Block {
+	t.Helper()
+	for _, x := range radios(pg) {
+		if x.Props["name"] == b.Props["name"] {
+			return x
+		}
+	}
+	t.Fatalf("geen radio %v op de pagina", b.Props["name"])
+	return halyard.Block{}
+}
+
+// sleutelVan is de sleutel ("q3") van de vraag van radio b.
+func sleutelVan(b halyard.Block) string {
+	return strings.TrimSuffix(b.Props["name"].(string), "-"+toets.VeldAntwoord)
+}
+
+// juist is de tekst van de goede optie van een meerkeuzevraag in testToets:
+// VR-1, of VR-6, die bij een figuur een naam of een nummer vraagt.
+func juist(b halyard.Block) string {
+	figuur := map[string]string{"linksboven": "1", "rechtsboven": "2", "rechtsonder": "3"}
+	for naam, nr := range figuur {
+		if strings.Contains(b.Label, naam) {
+			return nr
+		}
+		if strings.Contains(b.Label, "ummer "+nr) || strings.Contains(b.Label, "bij "+nr) {
+			return naam
+		}
+	}
+	return "12"
+}
+
+func juisteLetter(b halyard.Block) string {
+	for _, k := range b.Props["choices"].([]halyard.Choice) {
+		if k.Label == juist(b) {
+			return k.Value
+		}
+	}
+	return ""
+}
+
+// fouteLetters geeft de letters van de twee foute opties van b.
+func fouteLetters(b halyard.Block) []string {
+	var uit []string
+	for _, k := range b.Props["choices"].([]halyard.Choice) {
+		if k.Label != juist(b) {
+			uit = append(uit, k.Value)
+		}
+	}
+	return uit
+}
+
+// optie is de tekst van de optie met letter l.
+func optie(b halyard.Block, l string) string {
+	for _, k := range b.Props["choices"].([]halyard.Choice) {
+		if k.Value == l {
+			return k.Label
+		}
+	}
+	return ""
+}
+
+func keuze(b halyard.Block, letter string) map[string]any {
+	return map[string]any{b.Props["name"].(string): letter}
+}
+
+// kies kiest een antwoord bij radio b en geeft de nieuwe pagina.
+func kies(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, b halyard.Block, letter string) *halyard.Page {
+	t.Helper()
+	return doe(t, p, caps, pg, actieBewaar+":"+sleutelVan(b), keuze(b, letter)).Frame.Page
+}
+
+// feedbackVan geeft het feedbackblok van de vraag van radio b, of nil.
+func feedbackVan(pg *halyard.Page, b halyard.Block) *halyard.Block {
+	for i := range pg.Blocks {
+		if pg.Blocks[i].ID == sleutelVan(b)+":fb" {
+			return &pg.Blocks[i]
+		}
+	}
+	return nil
+}
+
+// oordeelVan geeft het oordeel (verdict@1) van b, per letter.
+func oordeelVan(b halyard.Block) map[string]string {
+	for _, d := range b.Decor {
+		if d.Name == vocab.TypeVerdictV1 {
+			uit := map[string]string{}
+			for _, m := range d.Props["marks"].([]any) {
+				m := m.(map[string]any)
+				uit[m["key"].(string)] = m["mark"].(string)
+			}
+			return uit
+		}
+	}
+	return nil
+}
+
+func alsJSON(t *testing.T, x any) string {
+	t.Helper()
+	b, err := json.Marshal(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// startMC start een sessie en geeft de pagina met een meerkeuzevraag, in de
+// oefenmodus eventueel na andere vragen.
+func startMC(t *testing.T, p *Provider, caps manifest.Caps, modus string) (*halyard.Page, halyard.Block) {
+	t.Helper()
+	pg := start(t, p, caps, modus)
+	for range 50 {
+		if mc := radios(pg); len(mc) > 0 {
+			return pg, mc[0]
+		}
+		actie := "volgende"
+		for _, a := range pg.Actions {
+			if strings.HasPrefix(a.ID, "controleer:") {
+				actie = a.ID
+			}
+		}
+		pg = doe(t, p, caps, pg, actie, nil).Frame.Page
+	}
+	t.Fatal("geen meerkeuzevraag")
+	return nil, halyard.Block{}
+}
+
+// geweigerd eist dat een submit geweigerd is met deze code en dat de pagina
+// daarna hetzelfde is als pg: het kostte niets.
+func geweigerd(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, out *halyard.Outcome, code, detail string) {
+	t.Helper()
+	if out.Outcome != halyard.Refused || out.Refused[0].Code != code || !strings.Contains(out.Refused[0].Detail, detail) {
+		t.Errorf("uitkomst %s %+v, verwacht %s %q", out.Outcome, out.Refused, code, detail)
+	}
+	if nu := haalPagina(t, p, caps, pg.Path); alsJSON(t, nu) != alsJSON(t, pg) {
+		t.Errorf("de pagina is veranderd na een geweigerde submit")
+	}
+}
+
+// Een meerkeuzevraag is een radio met een letter per optie, met de vraag als
+// naam. Ze heeft in geen modus een Controleer. Een letter die niet bestaat,
+// of een optie als tekst, wordt geweigerd.
 func TestMeerkeuzeRadio(t *testing.T) {
 	caps := alleCaps(t)
-	p := nieuweProvider()
-	pg := start(t, p, caps, "toets")
-	var mc *halyard.Block
-	for i := range pg.Blocks {
-		if pg.Blocks[i].Props["input"] == vocab.InputRadio {
-			mc = &pg.Blocks[i]
-			break
+	for _, modus := range []string{"toets", "oefen"} {
+		p := nieuweProvider()
+		pg, mc := startMC(t, p, caps, modus)
+		if heeftActie(pg, actieControleer+":"+sleutelVan(mc)) {
+			t.Errorf("%s: meerkeuze heeft een Controleer-knop", modus)
 		}
-	}
-	if mc == nil {
-		t.Fatal("geen radio op de toetspagina")
-	}
-	naam := mc.Props["name"].(string)
-	sleutel := strings.TrimSuffix(naam, "-"+toets.VeldAntwoord)
-	if heeftActie(pg, actieControleer+":"+sleutel) {
-		t.Error("meerkeuze in een toets heeft een Controleer-knop")
-	}
-	keuzes := mc.Props["choices"].([]halyard.Choice)
-	for _, slecht := range []string{"z", keuzes[0].Label, "a,b"} {
-		out := doe0(t, p, caps, pg, actieBewaar+":"+sleutel, map[string]any{naam: slecht})
-		if out.Outcome != halyard.Refused {
-			t.Errorf("%q: %s, verwacht refused", slecht, out.Outcome)
+		if !strings.Contains(mc.Label, "?") {
+			t.Errorf("%s: radio %s heet %q, verwacht de vraag", modus, mc.ID, mc.Label)
 		}
-	}
-	out := doe(t, p, caps, pg, actieBewaar+":"+sleutel, map[string]any{naam: keuzes[1].Value})
-	for _, b := range out.Frame.Page.Blocks {
-		if b.Props["name"] == naam && b.Props["value"] != keuzes[1].Value {
-			t.Errorf("waarde na bewaren %v, verwacht %q", b.Props["value"], keuzes[1].Value)
+		bewaar := actieBewaar + ":" + sleutelVan(mc)
+		for _, slecht := range []string{"z", optie(mc, "a"), "a,b"} {
+			geweigerd(t, p, caps, pg, doe0(t, p, caps, pg, bewaar, keuze(mc, slecht)), halyard.CodeInvalid, "Kies een van de antwoorden.")
+		}
+		// Leeg is geen antwoord: het kost geen poging.
+		pg = kies(t, p, caps, pg, mc, "")
+		if feedbackVan(pg, mc) != nil {
+			t.Errorf("%s: een leeg antwoord is nagekeken", modus)
 		}
 	}
 }
 
-// Een meerkeuzevraag krijgt pas na het nakijken een oordeel per rondje:
-// eerder zou het het antwoord verklappen. Dan staat het juiste rondje als
-// goed en een fout gekozen rondje als fout.
+// Kiezen is nakijken, in beide modi: goed is meteen klaar, een tweede goede
+// keuze telt voor de helft, en twee keer fout is ook klaar.
+func TestMeerkeuzeMeteenNagekeken(t *testing.T) {
+	caps := alleCaps(t)
+	for _, modus := range []string{"toets", "oefen"} {
+		for naam, c := range map[string]struct {
+			keuzes func(halyard.Block) []string
+			kop    string
+			tekst  string
+		}{
+			"goed":      {func(b halyard.Block) []string { return []string{juisteLetter(b)} }, "✔ Goed!", ""},
+			"fout goed": {func(b halyard.Block) []string { return []string{fouteLetters(b)[0], juisteLetter(b)} }, "✔ Goed!", "0,5 van 1 punt"},
+			"fout fout": {fouteLetters, "✘ Fout.", "0 van 1 punt"},
+		} {
+			t.Run(modus+" "+naam, func(t *testing.T) {
+				p := nieuweProvider()
+				pg, mc := startMC(t, p, caps, modus)
+				letters := c.keuzes(mc)
+				for i, l := range letters {
+					pg = kies(t, p, caps, pg, mc, l)
+					b, klaar := radio(t, pg, mc), i == len(letters)-1
+					if (b.Props["readonly"] == true) != klaar || heeftActie(pg, actieBewaar+":"+sleutelVan(mc)) == klaar {
+						t.Errorf("na keuze %d: readonly %v, verwacht klaar %v", i+1, b.Props["readonly"], klaar)
+					}
+					if n := len(b.Props["choices"].([]halyard.Choice)); n != 3 {
+						t.Errorf("na keuze %d: %d opties in beeld, verwacht 3", i+1, n)
+					}
+				}
+				fb := feedbackVan(pg, mc)
+				if fb == nil || fb.Label != c.kop || !strings.Contains(alsJSON(t, fb.Props), c.tekst) {
+					t.Errorf("feedback %+v, verwacht %q met %q", fb, c.kop, c.tekst)
+				}
+				// Een late klik verandert niets.
+				sub := &halyard.Submit{Path: pg.Path, Position: pg.Position, Action: actieBewaar + ":" + sleutelVan(mc),
+					Subject: sleutelVan(mc) + ":form", Values: keuze(mc, "a")}
+				out, err := p.Submit(context.Background(), sub, caps)
+				if err != nil {
+					t.Fatal(err)
+				}
+				geweigerd(t, p, caps, pg, out, halyard.CodeUnknownAction, "Deze vraag is al nagekeken.")
+			})
+		}
+	}
+}
+
+// Na de eerste foute keuze staat het juiste antwoord nergens op de pagina:
+// niet in het oordeel, niet in tekst en niet in de props. De opties zelf
+// zijn alle drie gelijk.
+func TestMeerkeuzeVerklaptNiets(t *testing.T) {
+	for capsNaam, caps := range map[string]manifest.Caps{"alle": alleCaps(t), "basis": baseCaps(t)} {
+		for _, modus := range []string{"toets", "oefen"} {
+			t.Run(capsNaam+" "+modus, func(t *testing.T) {
+				p := nieuweProvider()
+				pg, mc := startMC(t, p, caps, modus)
+				fout := fouteLetters(mc)[0]
+				pg = kies(t, p, caps, pg, mc, fout)
+				b := radio(t, pg, mc)
+				if o := oordeelVan(b); capsNaam == "alle" && (len(o) != 1 || o[fout] != vocab.MarkIncorrect) {
+					t.Errorf("oordeel %v, verwacht alleen %s fout", o, fout)
+				}
+				if b.Props["value"] != "" || b.Props["readonly"] == true {
+					t.Errorf("waarde %v, readonly %v", b.Props["value"], b.Props["readonly"])
+				}
+				if alsJSON(t, b.Props["choices"]) != alsJSON(t, mc.Props["choices"]) {
+					t.Errorf("opties %v, verwacht %v", b.Props["choices"], mc.Props["choices"])
+				}
+				fb := feedbackVan(pg, mc)
+				if fb == nil || !strings.Contains(alsJSON(t, fb.Props), "Jij koos: "+optie(mc, fout)) {
+					t.Fatalf("feedback noemt het gekozen antwoord niet: %+v", fb)
+				}
+				// Alles van de vraag, zonder de opties.
+				delete(b.Props, "choices")
+				var alles []string
+				for _, x := range pg.Blocks {
+					if strings.HasPrefix(x.ID, sleutelVan(mc)+":") {
+						alles = append(alles, alsJSON(t, x))
+					}
+				}
+				tekst := strings.Join(alles, "\n")
+				for _, lek := range []string{`:"` + juist(mc) + `"`, " " + juist(mc), "*" + juist(mc), "uiste antwoord", "Uitleg", "Twaalf", `"` + vocab.MarkCorrect + `"`,
+					`"key":"` + juisteLetter(mc) + `"`} {
+					if strings.Contains(strings.ReplaceAll(tekst, alsJSON(t, mc.Label), ""), lek) {
+						t.Errorf("%q staat op de pagina: %s", lek, tekst)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Een antwoord dat al fout bleek, wordt geweigerd en kost geen poging.
+func TestMeerkeuzeAlGeprobeerd(t *testing.T) {
+	caps := alleCaps(t)
+	for _, modus := range []string{"toets", "oefen"} {
+		p := nieuweProvider()
+		pg, mc := startMC(t, p, caps, modus)
+		fout := fouteLetters(mc)[0]
+		pg = kies(t, p, caps, pg, mc, fout)
+		out := doe0(t, p, caps, pg, actieBewaar+":"+sleutelVan(mc), keuze(mc, fout))
+		geweigerd(t, p, caps, pg, out, halyard.CodeInvalid, "Dit antwoord heb je al geprobeerd. Kies een ander antwoord.")
+		if out.Refused[0].Path != "/values/"+mc.Props["name"].(string) {
+			t.Errorf("probleem bij %q", out.Refused[0].Path)
+		}
+		pg = kies(t, p, caps, pg, mc, juisteLetter(mc))
+		if fb := feedbackVan(pg, mc); fb.Label != "✔ Goed!" {
+			t.Errorf("%s: de tweede kans is weg: %q", modus, fb.Label)
+		}
+	}
+}
+
+// Een submit van een pagina van voor de eerste poging gebruikt de tweede
+// poging niet: een tweede snelle klik, of dezelfde submit nog een keer na
+// een verloren antwoord. Andere vragen hoeven niet opnieuw.
+func TestMeerkeuzeVerouderd(t *testing.T) {
+	caps := alleCaps(t)
+	p := nieuweProvider()
+	oud := start(t, p, caps, "toets")
+	mc := radios(oud)
+	bewaar := actieBewaar + ":" + sleutelVan(mc[0])
+	fout := fouteLetters(mc[0])
+	nu := kies(t, p, caps, oud, mc[0], fout[0])
+	for naam, letter := range map[string]string{"zelfde antwoord": fout[0], "ander fout antwoord": fout[1], "goed antwoord": juisteLetter(mc[0]), "leeg": ""} {
+		for _, positie := range []string{oud.Position, "", "x", "-1", "1e9"} {
+			t.Run(naam+" "+positie, func(t *testing.T) {
+				pg := *oud
+				pg.Position = positie
+				out := doe0(t, p, caps, &pg, bewaar, keuze(mc[0], letter))
+				geweigerd(t, p, caps, nu, out, halyard.CodeStale, "Je vorige antwoord is al nagekeken. Kies opnieuw.")
+				if out.Refused[0].Path != "/values/"+mc[0].Props["name"].(string) {
+					t.Errorf("probleem bij %q", out.Refused[0].Path)
+				}
+			})
+		}
+	}
+	// Een oude positie mag bij een vraag zonder poging.
+	if out := doe0(t, p, caps, oud, actieBewaar+":"+sleutelVan(mc[1]), keuze(mc[1], juisteLetter(mc[1]))); out.Outcome != halyard.Stored {
+		t.Errorf("eerste poging van een andere vraag: %+v", out.Refused)
+	}
+	// De positie vlak na de eerste poging is niet oud, ook niet als de pagina
+	// daarna veranderde.
+	if out := doe0(t, p, caps, nu, bewaar, keuze(mc[0], fout[1])); out.Outcome != halyard.Stored {
+		t.Errorf("tweede poging: %+v", out.Refused)
+	}
+}
+
+// Als de vraag klaar is, heeft elk geprobeerd antwoord het oordeel fout en
+// het juiste goed. Een client zonder verdict@1 krijgt geen oordeel.
 func TestMeerkeuzeOordeel(t *testing.T) {
 	caps := alleCaps(t)
 	p := nieuweProvider()
 	pg := start(t, p, caps, "toets")
-	radios := func(pg *halyard.Page) []halyard.Block {
-		var uit []halyard.Block
-		for _, b := range pg.Blocks {
-			if b.Props["input"] == vocab.InputRadio {
-				uit = append(uit, b)
-			}
-		}
-		return uit
-	}
-	oordeel := func(b halyard.Block) map[string]string {
-		for _, d := range b.Decor {
-			if d.Name == vocab.TypeVerdictV1 {
-				uit := map[string]string{}
-				for _, m := range d.Props["marks"].([]any) {
-					m := m.(map[string]any)
-					uit[m["key"].(string)] = m["mark"].(string)
-				}
-				return uit
-			}
-		}
-		return nil
-	}
 	mc := radios(pg)
-	if len(mc) == 0 {
-		t.Fatal("geen radio op de toetspagina")
-	}
-	naam := mc[0].Props["name"].(string)
-	sleutel := strings.TrimSuffix(naam, "-"+toets.VeldAntwoord)
-	keuzes := mc[0].Props["choices"].([]halyard.Choice)
-	pg = doe(t, p, caps, pg, actieBewaar+":"+sleutel, map[string]any{naam: keuzes[0].Value}).Frame.Page
-	for _, b := range radios(pg) {
-		if oordeel(b) != nil {
+	for _, b := range mc {
+		if oordeelVan(b) != nil {
 			t.Fatalf("%s heeft een oordeel voor het nakijken", b.ID)
 		}
 	}
+	for _, l := range fouteLetters(mc[0]) {
+		pg = kies(t, p, caps, pg, mc[0], l)
+	}
+	if oordeelVan(radio(t, pg, mc[1])) != nil {
+		t.Error("een andere vraag heeft een oordeel")
+	}
 	pg = doe(t, p, caps, pg, "nakijken", nil).Frame.Page
-	for _, b := range radios(pg) {
-		o := oordeel(b)
-		goed := 0
-		for _, m := range o {
-			if m == vocab.MarkCorrect {
-				goed++
-			}
-		}
-		if goed != 1 || b.Props["readonly"] != true {
-			t.Errorf("%s na nakijken: oordeel %v, readonly %v", b.ID, o, b.Props["readonly"])
-		}
-		if b.Props["name"] == naam && o[keuzes[0].Value] == "" {
-			t.Errorf("gekozen %q heeft geen oordeel: %v", keuzes[0].Value, o)
+	f := fouteLetters(mc[0])
+	for i, verwacht := range []map[string]string{
+		{f[0]: vocab.MarkIncorrect, f[1]: vocab.MarkIncorrect, juisteLetter(mc[0]): vocab.MarkCorrect},
+		{juisteLetter(mc[1]): vocab.MarkCorrect}, // niet beantwoord
+	} {
+		b := radio(t, pg, mc[i])
+		if o := oordeelVan(b); !maps.Equal(o, verwacht) || b.Props["readonly"] != true {
+			t.Errorf("%s: oordeel %v, readonly %v, verwacht %v", b.ID, o, b.Props["readonly"], verwacht)
 		}
 	}
-	for _, b := range radios(start(t, p, baseCaps(t), "toets")) {
-		if oordeel(b) != nil {
-			t.Errorf("oordeel zonder verdict@1 in de caps")
+	if fb := feedbackVan(pg, mc[1]); fb.Label != "✘ Niet beantwoord." {
+		t.Errorf("lege vraag: %q", fb.Label)
+	}
+
+	basis := baseCaps(t)
+	pg, b := startMC(t, p, basis, "toets")
+	pg = kies(t, p, basis, pg, b, fouteLetters(b)[0])
+	if oordeelVan(radio(t, pg, b)) != nil {
+		t.Error("oordeel zonder verdict@1 in de caps")
+	}
+}
+
+// Nakijken na één foute keuze: de feedback noemt die keuze. Er was geen
+// tweede poging, dus daar staat niets over.
+func TestNakijkenNaEenFouteKeuze(t *testing.T) {
+	caps := alleCaps(t)
+	p := nieuweProvider()
+	pg := start(t, p, caps, "toets")
+	mc := radios(pg)[0]
+	fout := fouteLetters(mc)[0]
+	pg = kies(t, p, caps, pg, mc, fout)
+	pg = doe(t, p, caps, pg, "nakijken", nil).Frame.Page
+	fb := feedbackVan(pg, mc)
+	tekst := alsJSON(t, fb.Props)
+	if fb.Label != "✘ Fout." || !strings.Contains(tekst, "Jij koos: "+optie(mc, fout)) || strings.Contains(tekst, "Tweede poging") {
+		t.Errorf("feedback %q: %s", fb.Label, tekst)
+	}
+	if o := oordeelVan(radio(t, pg, mc)); !maps.Equal(o, map[string]string{fout: vocab.MarkIncorrect, juisteLetter(mc): vocab.MarkCorrect}) {
+		t.Errorf("oordeel %v", o)
+	}
+}
+
+// Elke vraag is een formulier met de vraag als titel. Een vakje heet naar
+// wat erin moet, of naar de vraag. Woorden als "Meerkeuze" en "Jouw
+// antwoord" staan er niet.
+func TestVraagZonderRuis(t *testing.T) {
+	caps := alleCaps(t)
+	p := nieuweProvider()
+	for _, modus := range []string{"toets", "oefen"} {
+		pg := start(t, p, caps, modus)
+		titels := map[string]string{}
+		for _, m := range pg.Markup {
+			if m.Kind == typeForm {
+				titels[m.ID] = m.Label
+			}
 		}
+		for _, b := range pg.Blocks {
+			sleutel, _, _ := strings.Cut(b.ID, ":")
+			soort := b.Props["input"]
+			if (soort == vocab.InputRadio || soort == "longtext") && b.Label != titels[sleutel+":form"] {
+				t.Errorf("%s: label %q, titel %q", b.ID, b.Label, titels[sleutel+":form"])
+			}
+		}
+		for _, ruis := range []string{"eerkeuze", "Jouw antwoord", `"Antwoord"`, "open vraag", "koppelen"} {
+			if strings.Contains(alsJSON(t, pg), ruis) {
+				t.Errorf("%s: %q staat op de pagina", modus, ruis)
+			}
+		}
+		if modus == "toets" && !strings.Contains(alsJSON(t, pg), "Gebruik vaktermen.") {
+			t.Error("de open vraag zegt niet dat je vaktermen gebruikt")
+		}
+	}
+}
+
+// Het blok over de toetscode staat onderaan, ook na het nakijken, en toont
+// nooit een pad. De link zit alleen in de actie "Kopieer link", en alleen
+// als de client die actie kent.
+func TestToetscodeOnderaan(t *testing.T) {
+	// De catalogus van de vastgezette vocab kent copy@1 nog niet, dus deze
+	// caps zijn met de hand gemaakt en de pagina's gaan niet door CheckPage.
+	metKopie, err := manifest.NewCaps(append(manifest.BaselineNames(), vocab.TypeTextV1, vocab.TypeCopyV1)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for naam, caps := range map[string]manifest.Caps{"kopie": metKopie, "alle": alleCaps(t), "basis": baseCaps(t)} {
+		t.Run(naam, func(t *testing.T) {
+			p := nieuweProvider()
+			pad := start(t, p, alleCaps(t), "toets").Path
+			for _, nagekeken := range []bool{false, true} {
+				if nagekeken {
+					doe(t, p, alleCaps(t), haalPagina(t, p, alleCaps(t), pad), "nakijken", nil)
+				}
+				pg, err := p.Page(context.Background(), pad, caps)
+				if err != nil {
+					t.Fatal(err)
+				}
+				info := pg.Blocks[len(pg.Blocks)-1]
+				if info.ID != "info" || info.Label != "Probleem met een vraag?" || !strings.Contains(info.Props["text"].(string), "1234") {
+					t.Errorf("laatste blok %+v", info)
+				}
+				if strings.Contains(alsJSON(t, pg.Blocks), "/toets/") {
+					t.Error("een pad staat in de tekst")
+				}
+				var kopie *halyard.Action
+				for i := range pg.Actions {
+					if pg.Actions[i].Kind == vocab.TypeCopyV1 {
+						kopie = &pg.Actions[i]
+					}
+				}
+				if (kopie != nil) != (naam == "kopie") {
+					t.Fatalf("actie kopieer: %+v", kopie)
+				}
+				if kopie == nil {
+					continue
+				}
+				if kopie.Props["path"] != "/toets/TS-1?code=1234" || kopie.Props["text"] != "Test, toetscode 1234" || onderwerp(*kopie) != "info" {
+					t.Errorf("actie %+v", kopie)
+				}
+				// De docent opent de link: de code staat ingevuld.
+				st := haalPagina(t, p, alleCaps(t), kopie.Props["path"].(string))
+				for _, b := range st.Blocks {
+					if b.Props["name"] == "code" && b.Props["value"] != "1234" {
+						t.Errorf("toetscode op het startscherm: %v", b.Props["value"])
+					}
+				}
+			}
+		})
+	}
+}
+
+// Stoppen gaat terug naar het startscherm in plaats van er een scherm op te
+// zetten. Zonder nav@1 is het een gewone open (core 10.1).
+func TestStoppenGaatTerug(t *testing.T) {
+	for naam, caps := range map[string]manifest.Caps{"nav": alleCaps(t), "basis": baseCaps(t)} {
+		t.Run(naam, func(t *testing.T) {
+			p := nieuweProvider()
+			controle := func(pg *halyard.Page, id, naar string) {
+				t.Helper()
+				for _, a := range pg.Actions {
+					if a.ID != id {
+						continue
+					}
+					goed := a.Kind == halyard.KindOpen && a.To == naar && a.Until == ""
+					if naam == "nav" {
+						goed = a.Kind == halyard.KindDismiss && a.Until == naar && a.To == ""
+					}
+					if !goed {
+						t.Errorf("%s %s: %+v", pg.Path, id, a)
+					}
+					return
+				}
+				t.Errorf("%s: geen actie %s", pg.Path, id)
+			}
+			for _, modus := range []string{"toets", "oefen", "kaarten"} {
+				controle(start(t, p, caps, modus), "stop", "/toets/TS-1")
+			}
+			pg := doe(t, p, caps, start(t, p, caps, "toets"), "nakijken", nil).Frame.Page
+			controle(pg, "stop", "/toets/TS-1")
+			controle(pg, "nieuw", "/toets/TS-1")
+			controle(haalPagina(t, p, caps, "/toets/TS-1?code=1234"), "terug", "/")
+			controle(haalPagina(t, p, caps, "/sessie/"+strings.Repeat("a", 26)), "naarStart", "/")
+		})
 	}
 }
 
@@ -449,21 +867,23 @@ func doe0(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie
 	return nil
 }
 
-// Een letter hoort bij de plek in q.Opties. Na een uitgesloten optie
-// wijzen de andere letters nog naar dezelfde optie, en de uitgesloten
-// letter wordt geweigerd.
+// Een letter hoort bij de plek in q.Opties. Na een fout antwoord blijven
+// alle opties in beeld, maar het geprobeerde antwoord wordt geweigerd.
 func TestMeerkeuzeLetters(t *testing.T) {
 	q := &toets.Instantie{Soort: toets.MC, Opties: []string{"rood", "groen", "blauw"}}
 	v := &sessie.Vraag{Uitgesloten: []string{"groen"}}
-	letters, opties := mcKeuzes(q, v)
-	if strings.Join(letters, ",") != "a,c" || strings.Join(opties, ",") != "rood,blauw" {
+	letters, opties := mcKeuzes(q)
+	if strings.Join(letters, ",") != "a,b,c" || strings.Join(opties, ",") != "rood,groen,blauw" {
 		t.Fatalf("keuzes %v %v", letters, opties)
 	}
 	if w, err := mcTekst(q, v, "c"); err != nil || w != "blauw" {
 		t.Errorf("c: %q %v", w, err)
 	}
-	if _, err := mcTekst(q, v, "b"); err == nil {
-		t.Error("uitgesloten letter b geaccepteerd")
+	if _, err := mcTekst(q, v, "b"); !errors.Is(err, errGeprobeerd) {
+		t.Errorf("geprobeerde letter b: %v", err)
+	}
+	if _, err := mcTekst(q, v, "d"); err == nil || errors.Is(err, errGeprobeerd) {
+		t.Errorf("onbekende letter d: %v", err)
 	}
 	if w, err := mcTekst(q, v, ""); err != nil || w != "" {
 		t.Errorf("leeg: %q %v", w, err)

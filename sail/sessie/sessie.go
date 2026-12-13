@@ -38,6 +38,9 @@ type Vraag struct {
 	Laatste *toets.Beoordeling
 	// Uitgesloten: meerkeuze-opties die de leerling al fout koos.
 	Uitgesloten []string
+	// PositieNa is de positie van de sessiepagina vlak na de eerste poging.
+	// Een oudere positie komt van een pagina zonder de uitslag daarvan.
+	PositieNa int
 }
 
 // Vast meldt of vakje naam niet meer mag veranderen: de vraag is klaar, of
@@ -162,6 +165,9 @@ type Sessie struct {
 
 // Raak markeert de sessie als gebruikt en hoogt de versie op.
 func (s *Sessie) Raak() { s.Versie++ }
+
+// Positie is de positie van de sessiepagina zoals hij nu is.
+func (s *Sessie) Positie() int { return s.Versie + 1 }
 
 // Fouten in de opslag.
 var (
