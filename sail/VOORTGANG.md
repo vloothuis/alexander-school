@@ -1,90 +1,419 @@
-# Voortgang per leerling: concept
+# Voortgang per leerling: ontwerp en dreigingsmodel
+Status: ontwerp, klaar voor beoordeling. Er is nog niets gebouwd. Dit document vult [ONTWERP.md](ONTWERP.md)
+aan. Verwijzingen naar code: `rela:` is de checkout `rela/school` (commit 2731696), `pratique:` is commit
+0d764bf, `halyard:` is commit d1c9140. Punten met **(geprobeerd)** zijn op 13 december 2026 getest met de
+huidige `oefentoets` en zelfgemaakte tokens.
 
-Status: voorstel. Er is nog niets gebouwd. Het dreigingsmodel wordt
-uitgewerkt en beoordeeld voordat er code komt.
+Begrippen:
+- **Pratique**: de proxy die de leerling laat inloggen. Elk verzoek gaat erdoor.
+- **Token**: een ondertekend bericht (JWT) van Pratique dat zegt wie er inlogde. **Principal**: die persoon,
+  zoals rela en de app hem kennen.
+- **Blok**: een schoolperiode. **Stap**: wat een leerling in een blok oefent. **Eenheid**: wat telt in een
+  stap: een onderwerp (met al zijn varianten) of een begrip (flashcard).
 
-## Doel
+## 1. Wat we maken, en wat niet
+De app onthoudt per leerling de antwoorden en de flashcards. De leerling ziet de eigen voortgang, kijkt kort
+terug (reflectie), en kan de eigen gegevens downloaden en wissen. Een blok met stappen staat klaar in
+`toetsen/`. De app rekent uit waar de leerling nu moet zijn.
 
-1. De app onthoudt per leerling wat die kent en waar die was gebleven.
-2. De leerling kijkt terug: wat gaat goed, wat niet, wat doe ik nu?
-3. Een blok staat klaar in het project. De app laat zien waar de leerling nu
-   moet zijn, en of die op schema ligt.
+Niet:
+- Geen begeleider. Elke leerling ziet alleen de eigen gegevens. Later kan een aparte tabel zeggen wie met wie
+  mag meelezen; de andere tabellen blijven dan gelijk.
+- Geen cijferlijst, geen vergelijking met anderen, geen meldingen, geen blok per leerling.
+- Een lopende toets overleeft een herstart niet (zie 9.5).
+- Nog geen login op iOS en in de terminal (zie 8, "Later").
 
-Er is in deze versie geen begeleider. Elke leerling ziet alleen de eigen
-gegevens, en niemand anders ziet ze in de app.
+**Zonder login** werkt de app zoals nu en bewaart hij niets. Dat wordt een apart proces met een eigen adres.
+De reden: met JWT-controle weigert rela elk verzoek aan `/api/` zonder geldig token met 401
+(`rela:internal/httpapi/jwtgate.go:109`, geprobeerd). Eén proces kan dus niet allebei.
 
-## Wie ben je
-
-Pratique regelt het inloggen en zet een ondertekend JWT op elk verzoek. rela
-controleert dat (`-jwt-issuer`, `-jwt-audience`, `-jwt-jwks-url`) en weigert
-elk verzoek zonder geldig JWT. De principal is de `sub` uit het JWT. De app
-verwerkt zelf geen wachtwoorden.
-
-## Wat we bewaren
-
-rela heeft records: rijen met een tijdstip, die bij één entiteit horen. Wie de
-entiteit niet mag lezen, ziet ook de rijen niet.
-
-| Soort | Type | Inhoud |
+## 2. Gegevens
+### Wat we bewaren
+| Tabel | Veld | Waarom |
 |---|---|---|
-| Entiteit | `leerling` | Eén per principal. |
-| Record | `antwoord` | Alleen toevoegen: vraag of begrip, onderdeel, modus, poging, score. Niet de getypte tekst. |
-| Record | `reflectie` | Aanpasbaar: wat ging goed, wat pak ik aan, hoe zeker voel ik me. |
+| `leerling` | `sub` | Herkent de leerling. Een willekeurig id uit Pratique, geen naam of e-mailadres. |
+| | `laatst` (dag) | De dag waarop voor het laatst iets bewaard is. Bepaalt de bewaartermijn. |
+| `antwoord` | `vraag` (id) | Bepaalt welke onderwerpen de leerling kent. |
+| | `onderdeel` (id) | Houdt de grafiek per onderdeel kloppend als de vraag later verdwijnt. |
+| | `dag` | Bepaalt wat het nieuwste antwoord is, en toont de verandering. |
+| | `score` (0 tot 100, of leeg) | De score van de eerste poging. Leeg: de vraag was gezien, maar niet gemaakt. |
+| `kaart` | `begrip` (id), `bakje` (0 tot 5) | De stand van de flashcard na de sessie. |
+| | `gezien` (dag) | Kiest de volgende kaarten. De eerste keuze van een dag telt voor stijgen. |
+| `reflectie` | `toets` (id), `dag` | Waar de reflectie over gaat. |
+| | `zeker` (1 tot 4), `goed` en `aanpak` (onderdeel-id) | De drie keuzes van de leerling. `aanpak` stuurt de knop "Oefen dit". |
 
-Een blok is inhoud, net als een toets. Het bevat geen leerlinggegevens en
-staat dus in `toetsen/`, in git:
+Vier regels houden dit klein:
+1. **Eén antwoord per vraag per dag.** De eerste poging van de dag telt. Wie een vraag net met uitleg zag en
+   hem opnieuw maakt, laat geen kennis zien. Dezelfde regel maakt een dubbele tik en een tweede apparaat
+   onschadelijk. De app bewaart het antwoord na de eerste poging.
+2. **Niet ingevuld is niet fout.** "Nakijken" rondt ook vragen af zonder antwoord
+   (`paginas/provider.go:506-511`). Is bij de eerste poging geen enkel vakje ingevuld, dan bewaart de app
+   "gezien", zonder score. Zo'n rij verlaagt nooit een bekend onderwerp. De uitleg is dan wel in beeld
+   geweest, dus de vraag telt die dag niet meer mee. Een half ingevuld antwoord krijgt gewoon een score.
+3. **Alleen de dag, geen tijdstip.** Een tijdstip toont wanneer een kind op is. Nergens is dat voor nodig. De
+   dag is die in Nederland.
+4. **Een bakje stijgt hoogstens één keer per dag**, en alleen bij de eerste keuze van die dag. "Nog niet" zet
+   het altijd op 0. Een kaart is gekend vanaf bakje 3 (zoals nu, `sessie.Kaarten.Gekend`), dus na minstens
+   drie dagen. In de sessie zelf draait de ronde zoals nu.
 
-| Type | Inhoud |
+**Afgeleid, dus nergens opgeslagen:** de score per onderdeel en per week, de begrippen die vaak fout gaan, de
+stand van een stap en de knop "Ga verder".
+
+### Wat we niet bewaren
+| Gegeven | Waarom niet |
 |---|---|
-| `blok` | Een periode met begin, eind en toetsdatum. |
-| `stap` | Wat klaarstaat: toets en onderdelen, modus, startdatum, streefdatum, doel (zoals 80% in één keer goed). |
+| Getypte antwoorden | Een kind kan alles in een tekstvak zetten. Voor de voortgang is de score genoeg. De tekst blijft in het geheugen tot de sessie verloopt. |
+| De gekozen optie en de tweede poging | Geen scherm gebruikt ze. |
+| Naam, e-mailadres, IP-adres, apparaat | Niet nodig. Naam en e-mailadres staan in Pratique. De app toont het e-mailadres uit het token in het menu en bewaart het niet. |
+| Cijfer van een hele toets | Volgt niet uit één antwoord per dag. De uitslag blijft zichtbaar zolang de sessie leeft. |
 
-De bakjes van de flashcards en de score per onderdeel volgen uit de
-antwoorden. Een lopende toets wordt ook bewaard, zodat een herstart hem niet
-afbreekt.
+### Bewaren, downloaden en wissen
+- **Aanmaken:** de rij in `leerling` ontstaat pas bij het eerste bewaarde antwoord, de eerste kaart of de
+  eerste reflectie. Alleen inloggen of kijken bewaart niets. Een GET schrijft nooit.
+- **Termijn:** een jaar na `laatst`. De app wist elke dag de leerlingen waarvan `laatst` ouder is.
+- **Downloaden:** "Mijn gegevens" geeft een JSON-bestand met `sub`, `laatst` en alle rijen van de leerling.
+  Titels van vragen en onderdelen staan erbij. Rijen waarvan de vraag niet meer bestaat, staan er ook in, met
+  alleen het id.
+- **Wissen:** met een bevestiging. Alle rijen gaan in één transactie weg, en ook de lopende sessies.
+  `secure_delete` overschrijft de vrijgekomen ruimte. Daarna haalt `wal_checkpoint(TRUNCATE)` de oude inhoud
+  uit het WAL-bestand. Lukt dat niet meteen, dan probeert de app het opnieuw.
+- **Wisregister:** per wisactie de dag, de reden (leerling, termijn, beheerder of herstel) en het aantal
+  rijen. Geen `sub`. Een regel blijft een jaar staan.
+- **Back-ups**, ook die van voor een migratie, verdwijnen na 14 dagen. Het scherm zegt dat wissen daar zo lang
+  kan duren. Na terugzetten wist de app opnieuw wie intussen gewist was (zie 4, "Wislijst").
 
-## Wat de leerling ziet
+**Buiten de app.** Pratique heeft een eigen PostgreSQL-database met e-mailadressen, met eigen back-ups. De
+beheerder kiest daarvan de termijn. Het auditlog van Pratique blijft minstens 12 maanden
+(`pratique:docs/10-operations.md:641-643`). Pratique verwijdert nooit een gebruiker
+(`pratique:docs/06-guide.md:351`). "Wissen" in de app raakt dit niet. Het scherm zegt dat (zie 9.6).
 
-- **Startpagina "Nu":** de stap van vandaag, wat achterloopt en de knop "Ga
-  verder". De andere toetsen staan eronder.
-- **Voortgang:** per onderdeel hoe goed het gaat en hoe dat verandert, en de
-  begrippen die vaak fout gaan. Eén knop start oefenen met precies die vragen.
-- **Reflectie:** na een toets of aan het eind van een week twee korte vragen,
-  naast de cijfers.
+### Privacy: voorstel voor de eigenaar
+Dit is geen juridisch advies. De eigenaar stelt het vast.
 
-## Klaarzetten
-
-Wie de toetsen beheert, maakt ook het blok: in git of met rela-sail. Een blok
-noemt toetsen of onderdelen met een streefdatum. Iedereen die inlogt, ziet
-hetzelfde blok met de eigen voortgang erin. "Waar moet de leerling zijn" is een
-berekening uit de streefdatums en de antwoorden. Niemand vinkt iets af. Een oud
-blok is te kopiëren naar een nieuw blok.
-
-## Wat er verandert aan de server
-
-- De repo is openbaar. Leerlinggegevens komen daarom nooit in `toetsen/`,
-  maar in een SQLite-database op de server, met een back-up. De vragen blijven
-  in git en worden bij het uitrollen ingelezen.
-- `-read-only` verdwijnt. De toegangsregels (`acl.yaml`) nemen het over: een
-  leerling leest toetsen en leest en schrijft alleen zijn eigen rijen.
-- iOS en de terminal moeten via Pratique kunnen inloggen.
-
-## Belangrijkste risico's
-
-| Risico | Richting |
+| Onderwerp | Voorstel |
 |---|---|
-| Een leerling ziet gegevens van een ander. | Toegang via de eigen `leerling`, per verzoek gecontroleerd, met tests voor twee leerlingen. |
-| Iemand slaat Pratique over. | De server luistert alleen lokaal en weigert elk verzoek zonder geldig JWT. |
-| Gegevens van een minderjarige. | Zo min mogelijk bewaren, geen getypte antwoorden, vaste bewaartermijn, wissen en downloaden. |
-| De beheerder van de server kan de database lezen. | Dat is niet te voorkomen. De app zegt het bij de reflectie. |
-| De rela-API wordt schrijfbaar. | De proxy laat alleen `/api/halyard/` door; de toegangsregels gelden ook daar. |
+| Doel | De leerling helpen zelf te zien wat nog geoefend moet worden. Niet beoordelen, niet delen. |
+| Betrokkenen | De leerlingen met een account. Zij zijn minderjarig. |
+| Grondslag | Binnen het eigen gezin: waarschijnlijk huishoudelijk gebruik, waarvoor de AVG niet geldt. Voor anderen: toestemming. Onder de 16 geeft een ouder die. |
+| Classificatie | Vertrouwelijk. Geen bijzondere persoonsgegevens, maar leerresultaten van een kind zeggen veel. |
+| Ontvangers | De beheerder, de hostingpartij, de plek van de back-ups en de mailprovider die de inlogcodes verstuurt. Verder niemand. |
+| DPIA (onderzoek naar privacyrisico's) | Voor het eigen gezin niet nodig. Voor een school of andere gezinnen eerst beoordelen: het gaat om kinderen en om het volgen van hun resultaten. |
 
-## Later
+## 3. Wie ben je
+1. De browser stuurt een cookie naar Pratique. Pratique zoekt de sessie op en eist een actief lidmaatschap van
+   een organisatie (`pratique:internal/app/app.go:587-615`).
+2. Pratique haalt elke `Authorization`-header van de client weg en zet er een eigen token in
+   (`pratique:internal/proxy/proxy.go:599-600`). Dat is 9 minuten geldig
+   (`pratique:internal/signer/signer.go:21`). Een token voor de browser bestaat niet; de leerling heeft alleen
+   het cookie.
+3. rela controleert de handtekening (alleen ES256), de uitgever, het doel (`aud`) en de verloopdatum
+   (`rela:internal/jwtauth/verifier.go:109-117`). De `sub` uit het token wordt de gebruiker van het verzoek.
+4. De app vraagt via `Host.API` in hetzelfde proces `GET /api/v1/_me` op. `user` is de `sub` zolang er geen
+   `acl.yaml` is (`rela:pkg/apiwire/v1/me.go:10-13`, geprobeerd). Eén functie in de app doet dit. Is `user`
+   leeg of `unknown`, dan volgt een fout, nooit "anoniem".
 
-- Een begeleider die meeleest: een relatie tussen twee personen. De
-  opslag verandert daar niet door.
+**De sleutel is `sub`.** Pratique maakt hem willekeurig (`usr_…`) en zet hem in elk token
+(`pratique:internal/app/adapters.go:115-118`). Het e-mailadres kan wijzigen en is daarom geen sleutel. Een
+andere Pratique-installatie geeft andere id's: de database hoort bij één installatie.
 
-## Te beslissen
+### Instellingen
+- De app krijgt een eigen Pratique. Een installatie bedient één app
+  (`pratique:internal/config/config.go:565-568`) en heeft PostgreSQL nodig.
+- `signup.self_serve_orgs: false`. De beheerder nodigt leerlingen uit. Wie met een e-mailcode inlogt zonder
+  lidmaatschap, komt niet in de app.
+- Pratique doet zelf TLS. Anders krijgt het cookie geen `Secure` (`pratique:internal/app/app.go:221`).
+- `security_posture: strict`: opnieuw inloggen na 8 uur zonder gebruik of na 24 uur. Dat past bij een gedeelde
+  computer. De standaard is 12 uur en 7 dagen.
+- `anonymous_paths: ["/api/halyard/*"]`. De naam klinkt als een gat, maar rela eist hier nog steeds een token.
+  Zonder deze regel stuurt Pratique een verlopen verzoek door naar een inlogpagina, en de Halyard-webclient
+  volgt geen redirect (`halyard:ts/lit/src/fetch.ts:46`). Nu krijgt hij een nette 401.
+- `oefentoets` draait met `-read-only`, `-jwt-issuer`, `-jwt-audience`, `-jwt-jwks-url`,
+  `-jwt-header=Authorization` en `-allowed-origin`.
 
-- Hoe lang de gegevens bewaard blijven. Voorstel: tot een jaar na het laatste
-  gebruik.
+### De voordeur
+Pratique stuurt twee dingen door die de app niet moet krijgen. Het eerste is de publieke hostnaam. Een app op
+`127.0.0.1` weigert die (`rela:internal/httpapi/middleware_security.go:102-108`, geprobeerd). Het tweede is
+het login-cookie `pratique_sid`: Pratique haalt alleen `Authorization` en `X-Pratique-Anonymous` weg
+(`pratique:internal/proxy/proxy.go:234-242`). Wie dat cookie heeft, is de leerling.
+
+`oefentoets` krijgt daarom een eigen kleine HTTP-server, de voordeur, in hetzelfde proces. Pratique stuurt
+alles daarheen. De voordeur:
+- zet `Host` op het adres van rela en haalt `Cookie` weg;
+- laat van `/api` alleen `/api/halyard/` door, en weigert paden met `..`, `//` of een gecodeerde `/`;
+- laat buiten `/api` alleen GET en HEAD door, dus geen webhooks van rela;
+- beperkt het aantal verzoeken per minuut, en logt geen headers en geen query.
+
+rela heeft geen plek om deze code in te haken. `relaserver.Main` start zelf een server en geeft de handler
+niet uit (`rela:pkg/relaserver/main.go:559`, `:631-640`). `UI.Mount` komt pas na de controle op `Host`
+(`rela:internal/httpapi/router.go:164-168`). De voordeur stuurt daarom door naar rela op een tweede
+loopback-poort. `Main` neemt een `context`, dus beide servers stoppen samen. In een proefversie kwamen
+verzoeken aan zonder cookie en gaf `/api/v1` 404 (geprobeerd). Een los proxyprogramma is niet nodig.
+
+### Inloggen, uitloggen en fouten
+| Situatie | Wat er gebeurt |
+|---|---|
+| Niet ingelogd, pagina openen | Pratique stuurt naar het inlogscherm en daarna terug naar dezelfde pagina. |
+| Login verlopen tijdens een toets | De app geeft 401. De webclient herlaadt de pagina één keer, en Pratique laat inloggen. Komt er daarna weer een 401, dan toont hij een foutmelding en herlaadt hij niet meer. De sessie staat nog op de server, met de bewaarde antwoorden. Alleen een net getypt antwoord gaat verloren. |
+| Token ontbreekt, is verlopen of heeft een ander doel | 401, zonder uitleg (alle drie geprobeerd). |
+| Token nog niet geldig doordat klokken verschillen | 401. rela staat geen verschil toe (`verifier.go:104`, geprobeerd met 30 seconden). Pratique en de app staan daarom op één machine, of gebruiken allebei NTP. |
+| De sleutels van Pratique zijn onbereikbaar | De app start niet. Een draaiende app houdt de bekende sleutels. |
+| Uitloggen | Een link in het menu naar `/__pratique/auth/logout`. Pratique vraagt een bevestiging en wist de sessie (`pratique:internal/web/auth_handlers.go:236-289`). |
+
+**Iemand bereikt de poort van de app zelf.** Een zelfgemaakte header werkt niet, want de handtekening klopt
+niet. rela weigert te starten als naast JWT ook `-principal-header` of `$RELA_DATAENTRY_USER` aanstaat
+(`rela:pkg/relaserver/main.go:329-364`). `X-Pratique-Anonymous` geeft geen toegang (geprobeerd). De app voegt
+eigen controles bij de start toe, zie 4.
+
+## 4. Opslag
+| | rela-records in dit project | Tweede rela-server met SQLite | Eigen SQLite-bestand |
+|---|---|---|---|
+| Plek van de gegevens | Bestandsbuild: `records/` in de projectmap (`rela:internal/appbuild/records.go:62`). Dat is `toetsen/`, dus verboden. SQLite-build: in één bestand met de vragen. | Los van de vragen. | Los van de vragen. |
+| Vragen uit git verversen | In de SQLite-build lastig: de import weigert een database met entiteiten (`rela:docs/sqlite-backend.md:235`). | Geen probleem. | Geen probleem. |
+| `-read-only` | Moet weg. `acl.yaml` wordt de enige grens, ook voor `/api/v1`. | Moet weg op de tweede server. | **Blijft.** rela bevat geen leerlinggegevens. |
+| Wissen | Het auditlog houdt per rij de gebruiker en de eigenaar bij. | Idem. | Alles in één transactie weg. |
+| Eén antwoord per vraag per dag | Records hebben geen unieke sleutel per eigenaar. | Idem. | Primaire sleutel. |
+
+**Keuze: een eigen SQLite-bestand.** De belangrijkste reden: rela blijft alleen-lezen, dus een fout in een
+toegangsregel kan geen leerling tonen. De prijs is dat de app zelf de toegang controleert. Dat houden we
+klein: het pakket `leerdata` geeft alleen een `Leerling` uit, gemaakt met de principal van het verzoek. Elke
+functie hangt aan die `Leerling`. Geen functie neemt een leerling-id van buiten aan. `modernc.org/sqlite` zit
+al in het programma via rela.
+
+### Plek en start
+De omgevingsvariabele `OEFENTOETS_LEERDATA` noemt het bestand, zoals `/var/lib/oefentoets/leerdata.db`. Een
+eigen vlag kan niet zonder meer, want rela weigert onbekende vlaggen. De app start niet als:
+- de variabele er is zonder de drie `-jwt-*`-instellingen (vlag of `RELA_JWT_*`), of andersom;
+- `-read-only` ontbreekt, of `-bind` of de voordeur geen loopback is;
+- het bestand in het rela-project of in een git-map ligt (een map met `.git` erboven);
+- de map voor anderen leesbaar is. De map krijgt 0700, de bestanden 0600.
+
+### Schema
+```sql
+CREATE TABLE leerling (id INTEGER PRIMARY KEY AUTOINCREMENT,  -- nooit opnieuw gebruikt
+  sub TEXT NOT NULL UNIQUE, laatst TEXT NOT NULL) STRICT;
+CREATE TABLE antwoord (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DELETE CASCADE,
+  vraag TEXT NOT NULL, dag TEXT NOT NULL, onderdeel TEXT NOT NULL,
+  score INTEGER CHECK (score BETWEEN 0 AND 100),  -- NULL: gezien, niet gemaakt
+  PRIMARY KEY (leerling, vraag, dag)) STRICT, WITHOUT ROWID;
+CREATE TABLE kaart (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DELETE CASCADE,
+  begrip TEXT NOT NULL, bakje INTEGER NOT NULL CHECK (bakje BETWEEN 0 AND 5), gezien TEXT NOT NULL,
+  PRIMARY KEY (leerling, begrip)) STRICT, WITHOUT ROWID;
+CREATE TABLE reflectie (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DELETE CASCADE,
+  toets TEXT NOT NULL, dag TEXT NOT NULL,
+  zeker INTEGER CHECK (zeker BETWEEN 1 AND 4), goed TEXT, aanpak TEXT,
+  PRIMARY KEY (leerling, toets, dag)) STRICT, WITHOUT ROWID;
+CREATE TABLE wisregister (id INTEGER PRIMARY KEY,
+  dag TEXT NOT NULL, reden TEXT NOT NULL, rijen INTEGER NOT NULL) STRICT;
+```
+
+- **Migratie:** `PRAGMA user_version` en genummerde stappen in de code. Elke stap is een transactie. Voor een
+  stap maakt de app een back-up. Een nieuwere versie dan het programma kent: niet starten.
+- **Instellingen per verbinding**, in de DSN: WAL, `busy_timeout`, `foreign_keys`, `secure_delete` en `BEGIN
+  IMMEDIATE`. rela beschrijft waarom een losse `PRAGMA` niet genoeg is (`rela:internal/sqlitedb/sqlitedb.go`).
+- **Back-up:** elke nacht `VACUUM INTO` naar een map ernaast. Alle back-ups, ook die van voor een migratie,
+  verdwijnen na 14 dagen. De beheerder kopieert ze versleuteld naar een andere plek, met dezelfde termijn.
+- **Wislijst:** een los bestand `gewist.jsonl`, buiten de back-up. De app schrijft er vlak voor het wissen een
+  SHA-256 van `sub` en het tijdstip in. Na het terugzetten wist de app elke leerling die na het maken van die
+  back-up gewist is. De hash blijft een persoonsgegeven, want Pratique kent de `sub`. Een regel verdwijnt
+  daarom na 14 dagen. De beheerder bewaart buiten de server alleen de nieuwste kopie. Zonder de lijst start de
+  app niet met een teruggezette back-up, tenzij de beheerder dat uitdrukkelijk toestaat.
+
+### Gelijktijdig gebruik
+| Geval | Gedrag |
+|---|---|
+| Twee apparaten | Elk heeft een eigen sessie. Voor een vraag telt het eerste antwoord van de dag. Bij een kaart kan alleen de eerste keuze van de dag het bakje laten stijgen; "Nog niet" zet het altijd op 0. |
+| Dubbele tik | De sessie houdt hem nu al tegen. De primaire sleutel doet dat nog eens. |
+| Lange sessie | Elk verzoek draagt een vers token. De sessie blijft 4 uur zonder gebruik, hoogstens 12 uur. Na middernacht telt de nieuwe dag. |
+| Wissen tijdens een toets | Opslaan en wissen delen een slot per leerling. Wissen zet eerst de lopende sessies stil. Een stilgezette sessie bewaart niets meer, dus de leerling komt niet ongemerkt terug. |
+| De database is vol of kapot | De toets gaat door. De pagina meldt: "Je voortgang wordt nu niet bewaard." |
+
+### Sessies krijgen een eigenaar
+`sessie.Sessie` krijgt een veld met de `sub`. `Page`, `Submit` en de route voor figuren van sommen
+(`ui.figuren.som`) vergelijken hem met het verzoek. Een verschil geeft hetzelfde antwoord als een sessie die
+niet bestaat. Een leerling heeft hoogstens 20 sessies tegelijk. `toets.Item` krijgt de id's van de vraag en
+het onderdeel, want een sessie kent die nu niet. Flashcards gaan van term naar id.
+
+**"Wis voortgang" bij flashcards** (`paginas/provider.go:401-404`) verdwijnt met login. Wissen kan dan alleen
+via "Mijn gegevens". Zo is er één plek die wist. Zonder login blijft de knop.
+
+## 5. Blokken en stappen
+| Type | Velden | Relaties |
+|---|---|---|
+| `blok` | `titel`, `begin`, `eind` (datum) | |
+| `stap` | `titel` (optioneel), `soort` (vragen of kaarten), `begin`, `streefdatum`, `toetsdatum` (optioneel), `doel` (procent, standaard 80), `volgorde` | `stap_in` naar één blok; `stap_toets` naar één toets; `stap_onderdeel` naar onderdelen (geen: alle) |
+
+De server controleert een stap bij het laden: begin ≤ streefdatum ≤ toetsdatum, de onderdelen horen bij de
+toets, en een stap met kaarten duurt minstens drie dagen. Een foute stap doet niet mee en komt in het logboek,
+zoals nu bij sommen. Klaarzetten gaat in git of met rela-sail.
+
+### Eerst de id's vastzetten
+`omzetten.js` maakt het id van een vraag uit haar **plaats** in de lijst (regel 165 en 170), en dat van een
+begrip uit plaats en term (regel 177). Komt er een vraag tussen, dan krijgen latere vragen het id van een
+andere vraag. Oude antwoorden horen dan bij de verkeerde vraag. Voor sommen geldt hetzelfde: `generator` is de
+plaats (regel 133), en `sommen.go:51-53` telt die plaats opnieuw in het script. Dit moet opgelost zijn voordat
+er iets bewaard wordt:
+- Het script slaat een toets over die al in `toetsen/` staat (zie 9.4).
+- Elke som krijgt in het script een eigen `sleutel`, die `sommen.go` leest. De 26 sommen van nu houden hun naam,
+  zoals `lin.5`. Een dubbele of ontbrekende sleutel geeft een melding.
+- `sail/README.md:74` zegt nu om eerst `entities`, `relations` en `custom` met `rm -rf` te wissen. Die regel
+  verdwijnt, en ook de zin dat opnieuw omzetten dezelfde bestanden geeft.
+- Een vraag met een andere betekenis krijgt voortaan een nieuw id, en begint dus zonder antwoorden.
+
+### Waar moet ik nu zijn
+Alles is rekenen met hele getallen op de inhoud van nu. Een eenheid is **vandaag geweest** als er vandaag een
+antwoord, een "gezien" of een kaartkeuze bij is bewaard. Bij een onderwerp telt elke variant.
+
+```text
+eenheden  = onderwerpen (vragen) of begrippen (kaarten) van de stap
+per stuk  = 1 punt bij vragen, 3 punten bij kaarten
+nodig     = naar boven afgerond: doel% × aantal eenheden × per stuk
+stand     = vragen:  aantal onderwerpen dat de leerling kent
+            kaarten: som van min(bakje, 3)
+dagen     = streefdatum − begin + 1;  d = vandaag − begin
+verwacht(d) = naar beneden afgerond: nodig × d / dagen, met d van 0 tot dagen
+haalbaar  = vragen:  onbekende onderwerpen die vandaag nog niet geweest zijn
+            kaarten: kaarten onder bakje 3 die vandaag nog niet geweest zijn
+vandaag te doen = min(haalbaar, max(0, verwacht(d + 1) − stand))
+```
+
+Een onderwerp is bekend als het gemiddelde op de laatste dag **met een score** minstens 80 is, over alle
+varianten met een score van die dag. Een later fout antwoord haalt het onderwerp dus weer weg; een leeg
+antwoord niet. Een onderwerp zonder score telt als 0.
+
+| Toestand | Voorwaarde, van boven naar beneden |
+|---|---|
+| voorbij | vandaag is na de toetsdatum, of na het eind van het blok |
+| klaar | stand ≥ nodig |
+| straks | vandaag is voor het begin |
+| te laat | vandaag is na de streefdatum |
+| achter | stand < verwacht(d) |
+| op schema | anders |
+
+"Ga verder" kiest de eerste stap die te laat is, dan achter, dan op schema. Bij gelijke stand telt de vroegste
+streefdatum. De knop start hoogstens 20 eenheden die haalbaar zijn. Een stap zonder haalbare eenheden valt af.
+Blijft er niets over, dan staat er: "Genoeg voor vandaag." Vragen starten in de toetsmodus, want de oefenmodus
+slaat open vragen over (`toets/maak.go`, `Oefenlijst`).
+
+**Voorbeeld 1, vragen.** 20 onderwerpen, doel 80%, van maandag 11 tot en met woensdag 20 januari 2027. Nodig:
+16. Dagen: 10. Het is vrijdag 15 januari, dus d = 4. Verwacht: 16 × 4 / 10 = 6. Aan het eind van vandaag: 16 ×
+5 / 10 = 8.
+- Anna kent 9 onderwerpen: **op schema**, vandaag 0 te doen. Ze maakt een toets over alles en laat 3 bekende
+  onderwerpen leeg. Die blijven bekend.
+- Bram kent er 5: **achter**, en hij komt 8 − 5 = 3 tekort. Van zijn 15 onbekende onderwerpen zijn er vandaag
+  al 13 geweest: 10 fout en 3 leeg. Haalbaar is dus 2. Vandaag te doen: 2, niet 3.
+
+**Voorbeeld 2, kaarten die veranderen.** 30 begrippen, doel 90%, van maandag 4 tot en met vrijdag 15 januari.
+Het is woensdag 13 januari, dus d = 9 van 12.
+- Voor de wijziging: nodig 81 van 90 punten, verwacht 60. De leerling heeft 22 kaarten in bakje 3 of hoger (66
+  punten) en 4 punten op de andere 8. Stand 70: **op schema**.
+- Dan wijzigt de inhoud. Drie gekende kaarten verdwijnen. Twee gekende kaarten krijgen een nieuw id. Er komt
+  één nieuwe kaart bij.
+- Na de wijziging: 28 begrippen, nodig 76 van 84, verwacht 57. Stand 70 − 9 − 6 = 55: **achter**. Aan het eind
+  van vandaag is 63 verwacht, dus 8 punten tekort. Er zijn 17 kaarten gekend en 11 niet. Was geen van die 11
+  vandaag al geweest, dan is vandaag te doen: 8.
+- Waren er vandaag al 6 van de 11 geweest, dan is haalbaar 5. Vandaag te doen: 5.
+
+Wat verdwijnt, telt nergens meer mee, ook niet in "nodig". De oude rijen blijven staan tot de termijn om is.
+
+## 6. Schermen
+| Scherm | Inhoud | Bestaande onderdelen |
+|---|---|---|
+| Nu (`/`) | Wat vandaag moet, "Ga verder", de stappen, daaronder alle toetsen. | `entry@1` met `tone@1`, `steps@1` met een link per stap, secties |
+| Voortgang | Per onderdeel de score en de lijn per week. De begrippen die vaak fout gaan, met "Oefen deze". | `dashboard@1`, `metric@1`, `chart@1` met `trend`, `record@1` |
+| Reflectie | Na een toets: hoe zeker ben je, wat ging goed, wat pak je aan. Naast de cijfers. | formulier met `radio` en `choice` |
+| Mijn gegevens | Wat de app bewaart, wie erbij kan, downloaden en wissen. | `entry@1`, `download@1`, submit met `confirm` |
+| Menu | De schermen, het e-mailadres van wie is ingelogd, uitloggen. | `nav@1`, `record@1` met `href` |
+
+"Achter" staat er ook als tekst, niet alleen als kleur. Zonder login blijven de schermen zoals nu. De tekst
+"er wordt niets over jou bewaard" staat alleen daar. Met login staat op het eerste scherm wat de app wel
+bewaart.
+
+Halyard mist op het web één ding: opnieuw inloggen na een 401. Dat lossen we op in `ui/web/src/main.ts`, die
+de client al een eigen `fetch` geeft. Een markering in `sessionStorage` zorgt dat hij maar één keer herlaadt.
+Een geslaagd verzoek wist de markering. Wat iOS en de terminal missen, staat in 8 onder "Later".
+
+## 7. Dreigingsmodel
+**Bezittingen.** De voortgang en reflectie van minderjarigen. De koppeling tussen `sub` en e-mailadres (in
+Pratique). De login-cookies. De vragen zijn openbaar.  
+**Actoren.** Een leerling die bij een ander wil kijken. Iemand op internet. Een andere website in de browser
+van de leerling. De volgende gebruiker van een gedeelde computer. De beheerder van de server. Wie aan de
+vragen meeschrijft.  
+**Grenzen.** Browser naar Pratique (TLS, cookie). Pratique via de voordeur naar rela (ondertekend token). De
+app naar de database (bestandsrechten). Git naar de app (inhoud, geen leerlingen). De server naar de back-up.
+
+| Dreiging | Maatregel |
+|---|---|
+| Een leerling leest of wijzigt gegevens van een ander. | De leerling komt alleen uit het token van het verzoek. Geen pad, formulier of query bevat een leerling-id. Elke functie van `leerdata` hangt aan die leerling. Test met twee leerlingen door de router. |
+| Een leerling opent de sessie van een ander via een gedeeld of geraden adres. | 128 bits, en een controle op de eigenaar bij pagina, submit en figuur. Hetzelfde antwoord als bij een onbekende sessie. |
+| Id's aflopen. | Er is geen adres per leerling. Id's van vragen zijn openbaar. `/api/v1` gaat niet door de voordeur en bevat geen voortgang. |
+| Een nagemaakte header, een gestolen token, of de poort van de app direct bereiken. | Loopback, handtekening per verzoek, geen andere identiteitsbron, controles bij de start. Een token is hoogstens 9 minuten geldig, alleen voor deze app, en komt niet in de browser of in logboeken. |
+| Het login-cookie van Pratique lekt via de app. Het geldt voor het hele account, tot 24 uur. | De voordeur haalt `Cookie` weg voor rela en de UI. Niets logt headers. Een test stuurt een cookie mee en controleert dat de UI het niet krijgt en dat het in geen enkel logboek staat. |
+| Een andere website stuurt een submit (CSRF). | rela eist een bekende `Origin` of `Referer` op heel `/api/`, ook bij lezen. Het cookie is `SameSite=Lax`. Halyard accepteert alleen JSON. Een GET schrijft nooit. |
+| Iemand laat een leerling ongemerkt in een ander account werken. | Pratique controleert het inlogformulier op CSRF. Het menu toont wie is ingelogd. |
+| Een vreemde maakt een account. | Alleen op uitnodiging. Zonder lidmaatschap geen token. |
+| Gedeelde computer thuis of op school. | `strict`, uitloggen in het menu, e-mailadres in beeld. Pagina's staan op `no-store`, ook de webclient met login. "Overal uitloggen" bestaat in Pratique. |
+| Leerlinggegevens komen in git. | Start weigert een bestand in een git-map. De server draait op een kopie van `toetsen/`, niet op een clone. Geen echte gegevens in tests. |
+| **rela schrijft zelf een e-mailadres in `toetsen/`.** Een geweigerde schrijfactie op `/api/v1` komt met `sub` en e-mailadres in `toetsen/.rela/audit/` (geprobeerd). Git negeert die map. | De voordeur laat `/api/v1` niet door, dus dit kan alleen vanaf de server zelf. Een test leest na een volledige ronde of `.rela/audit` geen principal bevat. |
+| Logboeken verraden leerlingen. | De app logt geen `sub`, e-mailadres of antwoord, alleen aantallen. Geen `--verbose`. De voordeur logt geen headers en geen query. |
+| Een back-up of de wislijst lekt, of een back-up brengt gewiste gegevens terug. | Alleen versleuteld van de server af, zonder namen, 14 dagen. De app past na terugzetten de wislijst en de termijn toe, voordat iemand kan inloggen. |
+| Vullen van schijf of geheugen. | Alleen id's uit de catalogus, één rij per vraag per dag. Hoogstens 20 sessies per leerling. |
+| Een wijziging in de vragen koppelt oude antwoorden verkeerd. | Vaste id's, ook voor sommen, en een controle op dubbele sleutels bij het laden. |
+
+**Restrisico's.**
+- De beheerder kan de database lezen, en via Pratique zien wie wie is. Dat is niet te voorkomen. "Mijn
+  gegevens" zegt het in gewone taal.
+- Wie achter een ingelogde computer gaat zitten, ziet alles van die leerling en kan het wissen.
+- Pratique bewaart e-mailadressen, en IP-adressen in zijn auditlog. Ook de back-ups van Pratique vallen buiten
+  "Wissen".
+- Gaan de server en de kopie van de wislijst samen verloren, dan kan een back-up gewiste gegevens van
+  hoogstens 14 dagen terugbrengen. De leerling moet dan opnieuw wissen.
+
+## 8. Bouwvolgorde
+Elke stap is een eigen PR en werkt op zichzelf.
+
+| Stap | Wat | Tests |
+|---|---|---|
+| 1 | Vaste id's: `omzetten.js` slaat bestaande toetsen over; een `sleutel` per som; README aanpassen; id's in `toets.Item`; kaarten op id. | Opnieuw omzetten wijzigt niets. Een vraag of som ertussen verandert geen ander id. Een dubbele of ontbrekende sleutel geeft een melding. Elke som van nu geeft met dezelfde code dezelfde opgave als eerst. |
+| 2 | Identiteit, voordeur, startcontroles, eigenaar van een sessie. Nog niets bewaren. | De negatieve test hieronder. Het cookie komt niet in de UI en niet in een logboek. Alleen `/api/halyard/` gaat door. |
+| 3 | `leerdata` met `antwoord`; "Mijn gegevens" met wissen en downloaden; back-up, wislijst en termijn; een eenvoudig scherm Voortgang; menu; 401 in de webclient. Tegelijk Pratique op de server, met handleiding. | Eerste poging telt, tweede niet. Leeg geeft geen score en verlaagt niets. Kijken maakt geen rij. Twee gelijktijdige antwoorden geven één rij. Na wissen staat de `sub` niet meer in het bestand of de WAL. Terugzetten brengt een gewiste leerling niet terug. De export bevat vervallen vragen. Een kapotte database stopt de toets niet. Twee keer 401 geeft één herlaadbeurt. Met de hand: in- en uitloggen, terugknop. |
+| 4 | Kaarten bewaren. "Wis voortgang" weg met login. | Een bakje stijgt één keer per dag, ook met twee apparaten. "Nog niet" en daarna "Wist ik" geeft 0. Migratie met een back-up ervoor. |
+| 5 | `blok` en `stap`, de berekening, het scherm Nu. | Beide voorbeelden uit 5. Randen: eerste dag, streefdatum, dag erna, middernacht, zomertijd, 0 eenheden, weggehaalde toets, niets haalbaar. |
+| 6 | Reflectie, en de grafiek en "Oefen deze" op Voortgang. | Pagina's zijn geldig met alle caps en met alleen de basis. Een onderdeel van een andere toets wordt geweigerd. |
+
+Voortgang toont in stap 3 per onderdeel hoeveel onderwerpen bekend zijn, zoals "9 van 20", met de onderwerpen
+eronder. Een onderwerp heeft geen titel (`toetsen/schema.yaml:52`), dus de app toont de eerste vraag.
+
+**Later, niet in deze versie:**
+- `oefentoets stappen`: een opdracht die per onderdeel een stap schrijft en de dagen verdeelt.
+- Login op iOS en in de terminal. RelaApp kan alleen een geplakt token gebruiken; een inlogscherm ontbreekt. De
+  terminal stuurt geen `Origin` (`halyard:go/client/client.go:145-158`), en rela weigert hem dan met 403
+  (geprobeerd).
+- `vervangt`: antwoorden van een oud id laten meetellen voor een nieuw id. Met vaste id's is dat zelden nodig,
+  en het vraagt een regel voor twee rijen op één dag.
+
+**De negatieve test door de router (stap 2).** De test start `relaserver.Main` met onze UI en de voordeur op
+vrije poorten, met `-read-only`, de `-jwt-*`-vlaggen en een eigen sleutelserver op loopback. Dat werkt: zo
+zijn de punten met "geprobeerd" getest. De test maakt tokens voor leerling A en B en controleert:
+- B krijgt de pagina, submit en figuur van een sessie van A niet, met precies hetzelfde antwoord als bij een
+  verzonnen sessie-id. De stand van A wijzigt niet.
+- Vanaf stap 3: "Mijn gegevens" en de export van B bevatten niets van A. Wissen door B laat A heel.
+- Geen token, verlopen, ander doel, andere uitgever, andere sleutel, `alg: none`, nog niet geldig: 401. Vanaf
+  stap 3 ook: geen rij in de database.
+- Een geldig token zonder `Origin` of met een vreemde `Origin`: 403.
+- Vanaf stap 3 draait de test ook met echte rijen. Een route die niet in de testlijst staat, laat de test falen.
+
+## 9. Te beslissen
+1. **Wie gaat dit gebruiken, en klopt het privacyvoorstel in 2?** Advies: eerst alleen het eigen gezin, op
+   uitnodiging. Komen er andere kinderen bij, laat doel, grondslag en DPIA dan eerst nakijken en schrijf een
+   privacyverklaring.
+2. **Telt de eerste of de laatste poging van een dag?** Advies: de eerste. De laatste voelt aardiger, maar
+   telt ook een antwoord dat net in beeld stond.
+3. **Mag de leerling bij de reflectie zelf iets typen?** Nog open. Advies: nee, alleen kiezen. Een tekstvak
+   nodigt uit tot persoonlijke dingen die de beheerder kan lezen. Een kort tekstveld is later toe te voegen.
+4. **Waar onderhoud je de vragen voortaan?** Advies: in `toetsen/`. De statische versie loopt dan op den duur
+   achter. Wil je beide gelijk houden, dan moet elke vraag in `vragen.js` een vast id krijgen.
+5. **Moet een lopende toets een herstart overleven?** Advies: nee. Dan moeten ook getypte antwoorden op
+   schijf. Nagekeken vragen zijn al bewaard. Rol nieuwe versies uit als niemand oefent.
+6. **Wat gebeurt er met het account in Pratique?** Advies: de beheerder zet het lidmaatschap uit als de
+   leerling stopt, en haalt het e-mailadres met de hand uit de database. Pratique heeft daar geen functie
+   voor. Dat geldt ook na de termijn van een jaar.
