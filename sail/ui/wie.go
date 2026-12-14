@@ -68,7 +68,8 @@ func ikVan(api http.RoundTripper) func(context.Context) (leerling.Leerling, erro
 			return geen, fmt.Errorf("GET /api/v1/_me: %s", res.Status)
 		}
 		var ik struct {
-			User string `json:"user"`
+			User  string `json:"user"`
+			Email string `json:"email"`
 		}
 		if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&ik); err != nil {
 			return geen, fmt.Errorf("GET /api/v1/_me: %w", err)
@@ -76,7 +77,7 @@ func ikVan(api http.RoundTripper) func(context.Context) (leerling.Leerling, erro
 		if ik.User == "" || ik.User == "unknown" {
 			return geen, errNiemand
 		}
-		return leerling.Leerling{ID: ik.User}, nil
+		return leerling.Leerling{ID: ik.User, Mail: ik.Email}, nil
 	}
 }
 

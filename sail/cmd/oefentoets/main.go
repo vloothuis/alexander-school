@@ -17,11 +17,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Sourcehaven-BV/rela/pkg/relaserver"
 
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/ui"
 	"github.com/vloothuis/alexander-school/sail/voordeur"
 )
@@ -39,13 +41,29 @@ func draai(ctx context.Context, args, omgeving []string) int {
 	}
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// Eerst de database: die wist wie op de wislijst staat voordat er iemand
+	// binnen kan.
+	data, err := leerdata.Open(ctx, in.leerdata, in.project)
+	if err != nil {
+		slog.Error("leerdata openen", "fout", err)
+		return 1
+	}
+	var bezig sync.WaitGroup
+	defer func() {
+		stop()
+		bezig.Wait()
+		if err := data.Sluit(); err != nil {
+			slog.Error("leerdata sluiten", "fout", err)
+		}
+	}()
+	bezig.Go(func() { data.Onderhoud(ctx) })
 	l, err := net.Listen("tcp", in.voordeur)
 	if err != nil {
 		slog.Error("voordeur", "fout", err)
 		return 1
 	}
 	return metVoordeur(ctx, l, in.rela, func(ctx context.Context, bewijs string) int {
-		return relaserver.Main(ctx, args, relaserver.WithUI(ui.Builder(ui.Opties{Login: true, Bewijs: bewijs})))
+		return relaserver.Main(ctx, args, relaserver.WithUI(ui.Builder(ui.Opties{Leerdata: data, Bewijs: bewijs})))
 	})
 }
 

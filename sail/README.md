@@ -21,6 +21,8 @@ rela.
 | `nakijken/` | Tekst en getallen nakijken, en de toevalsgenerator van de toetscode. |
 | `sommen/` | Voert de sommen-scripts (JavaScript) uit in goja, met grenzen. |
 | `sessie/` | De sessies van leerlingen, alleen in het geheugen. |
+| `leerdata/` | Bewaart de antwoorden per leerling in SQLite, alleen met login. Ook back-up, termijn en wissen. |
+| `voortgang/` | Rekent uit welke onderwerpen een leerling kent. |
 | `leerling/` | Draagt wie het verzoek doet in de context. |
 | `voordeur/` | De kleine HTTP-server tussen Pratique en rela, alleen met login. |
 | `bron/` | Leest de toetsen uit de API van rela. |
@@ -62,10 +64,11 @@ vlaggen die hij niet kent.
 ### Met login
 
 Met login staat [Pratique](VOORTGANG.md#3-wie-ben-je) voor de app. Elke toets
-hoort dan bij één leerling. De app bewaart nog niets op schijf.
+hoort dan bij één leerling. De app bewaart per vraag de score van de eerste
+poging van een dag. De hele installatie staat in [INSTALLEREN.md](INSTALLEREN.md).
 
 ```bash
-OEFENTOETS_VOORDEUR=127.0.0.1:8090 bin/oefentoets \
+OEFENTOETS_VOORDEUR=127.0.0.1:8090 OEFENTOETS_LEERDATA=/var/lib/oefentoets/leerdata.db bin/oefentoets \
   --project="$PWD/../toetsen" --port=8081 --read-only \
   --allowed-origin=https://oefen.example.org \
   --jwt-issuer=https://oefen.example.org --jwt-audience=app://oefentoets \
@@ -75,8 +78,8 @@ OEFENTOETS_VOORDEUR=127.0.0.1:8090 bin/oefentoets \
 
 Pratique stuurt alles naar het adres in `OEFENTOETS_VOORDEUR`, niet naar
 `--port`. De uitgever is `signing.issuer` en het doel is `upstream.audience` in
-de configuratie van Pratique. Een handleiding voor de server volgt als de app
-voortgang gaat bewaren.
+de configuratie van Pratique. `OEFENTOETS_LEERDATA` is het bestand met de voortgang. Het staat in een
+map met rechten 0700, buiten `toetsen/` en buiten git.
 
 Docenten bewerken de vragen met rela-sail of rela-deck op hetzelfde project.
 `../toetsen/data-entry.yaml` beschrijft de formulieren. De server leest
@@ -87,6 +90,8 @@ wijzigingen binnen een minuut.
 ```bash
 go test github.com/vloothuis/alexander-school/sail/...
 ```
+
+De webclient heeft een eigen test: `npm test` in `ui/web/`.
 
 Gebruik het volledige pad: met `go.work` test `./...` ook rela en Halyard.
 

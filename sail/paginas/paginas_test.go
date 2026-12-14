@@ -89,7 +89,12 @@ func controleerPagina(t *testing.T, caps manifest.Caps, p *halyard.Page) {
 
 func haalPagina(t *testing.T, p *Provider, caps manifest.Caps, path string) *halyard.Page {
 	t.Helper()
-	pg, err := p.Page(niemand, path, caps)
+	return haalAls(t, niemand, p, caps, path)
+}
+
+func haalAls(t *testing.T, ctx context.Context, p *Provider, caps manifest.Caps, path string) *halyard.Page {
+	t.Helper()
+	pg, err := p.Page(ctx, path, caps)
 	if err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
@@ -144,6 +149,11 @@ func invulling(props halyard.Props) any {
 
 func doe(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie string, vals map[string]any) *halyard.Outcome {
 	t.Helper()
+	return doeAls(t, niemand, p, caps, pg, actie, vals)
+}
+
+func doeAls(t *testing.T, ctx context.Context, p *Provider, caps manifest.Caps, pg *halyard.Page, actie string, vals map[string]any) *halyard.Outcome {
+	t.Helper()
 	var a *halyard.Action
 	for i := range pg.Actions {
 		if pg.Actions[i].ID == actie {
@@ -160,7 +170,7 @@ func doe(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie 
 	if _, problem := server.Check(pg, sub); problem != nil {
 		t.Fatalf("%s %s: check: %+v", pg.Path, actie, problem)
 	}
-	out, err := p.Submit(niemand, sub, caps)
+	out, err := p.Submit(ctx, sub, caps)
 	if err != nil {
 		t.Fatalf("%s %s: %v", pg.Path, actie, err)
 	}
@@ -169,7 +179,11 @@ func doe(t *testing.T, p *Provider, caps manifest.Caps, pg *halyard.Page, actie 
 	}
 	if out.Frame != nil {
 		controleerPagina(t, caps, out.Frame.Page)
-		if n, _ := strconv.Atoi(out.Frame.Position); n <= mustAtoi(pg.Position) {
+		// Alleen een sessie telt door; een andere pagina krijgt een andere positie.
+		if out.Frame.Position == pg.Position {
+			t.Fatalf("%s %s: de positie blijft %s", pg.Path, actie, pg.Position)
+		}
+		if n, _ := strconv.Atoi(out.Frame.Position); strings.HasPrefix(pg.Path, "/sessie/") && n <= mustAtoi(pg.Position) {
 			t.Fatalf("%s %s: positie %s na %s", pg.Path, actie, out.Frame.Position, pg.Position)
 		}
 	}

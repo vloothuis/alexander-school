@@ -23,6 +23,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
 	"github.com/vloothuis/alexander-school/sail/bron"
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/leerling"
 	"github.com/vloothuis/alexander-school/sail/paginas"
 	"github.com/vloothuis/alexander-school/sail/sessie"
@@ -38,9 +39,9 @@ const Verversen = time.Minute
 
 // Opties zijn de instellingen van de UI.
 type Opties struct {
-	// Login: rela controleert een token per verzoek, en elke sessie hoort
-	// bij één leerling.
-	Login bool
+	// Leerdata is gezet met login: dan controleert rela een token per
+	// verzoek, en hoort elke sessie bij één leerling.
+	Leerdata *leerdata.Opslag
 	// Bewijs is de waarde op voordeur.BewijsPad; leeg: geen.
 	Bewijs string
 }
@@ -69,12 +70,12 @@ func New(h uihost.Host, o Opties) (*UI, error) {
 	}
 	c := &cache{lezer: bron.Lezer{RT: h.API}, files: h.Files, sommen: sommen.Nieuw()}
 	opslag := sessie.NieuweOpslag()
-	if o.Login {
+	if o.Leerdata != nil {
 		// Met login heeft elke leerling een eigen grens, dus het totaal mag
 		// hoger: genoeg voor ruim veertig leerlingen op hun maximum.
 		opslag.MaxBytes = 256 << 20
 	}
-	p := &paginas.Provider{Catalogus: c.haal, Opslag: opslag, Sommen: c.sommen, Login: o.Login}
+	p := &paginas.Provider{Catalogus: c.haal, Opslag: opslag, Sommen: c.sommen, Leerdata: o.Leerdata}
 	labels := vocab.English
 	labels.Front, labels.Back = "Voorkant", "Achterkant"
 	binding, err := server.Handler(p, server.Options{Catalog: vocab.Catalog, Logger: slog.Default(), MaxBody: 256 << 10,
@@ -89,12 +90,14 @@ func New(h uihost.Host, o Opties) (*UI, error) {
 			f.vast(w, r)
 		case strings.HasPrefix(r.URL.Path, "/sessie/"):
 			f.som(w, r)
+		case r.URL.Path == paginas.PadExport && o.Leerdata != nil:
+			download(w, r, p.Export)
 		default:
 			binding.ServeHTTP(w, r)
 		}
 	})
 	w := wie{zet: alsNiemand}
-	if o.Login {
+	if o.Leerdata != nil {
 		w = wie{zet: ikVan(h.API), limiet: nieuweLimiet()}
 	}
 	return &UI{api: kopjes(w.voor(http.StripPrefix(Prefix, inner))), root: webRoot(o)}, nil
@@ -266,6 +269,24 @@ func leesBestand(ctx context.Context, files uihost.ProjectFiles, naam string, ma
 		return nil, fmt.Errorf("%s is groter dan %d bytes", naam, max)
 	}
 	return b, nil
+}
+
+// download serveert "Mijn gegevens" als bestand.
+func download(w http.ResponseWriter, r *http.Request, maak func(context.Context) ([]byte, error)) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "alleen GET", http.StatusMethodNotAllowed)
+		return
+	}
+	b, err := maak(r.Context())
+	if err != nil {
+		slog.Error("download mislukt", "fout", err)
+		http.Error(w, "Downloaden is niet gelukt. Probeer het opnieuw.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="mijn-gegevens.json"`)
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(b)
 }
 
 // figuren serveert de SVG's.

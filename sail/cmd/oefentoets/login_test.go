@@ -27,6 +27,8 @@ import (
 
 	"github.com/vloothuis-lieuwes/halyard-components/go/vocab"
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
+
+	"github.com/vloothuis/alexander-school/sail/paginas"
 )
 
 // TestMain laat het testprogramma ook de server zelf zijn, zodat de test het
@@ -163,6 +165,7 @@ func (l *logboek) String() string {
 type server struct {
 	t    *testing.T
 	map_ string
+	data string // map van de database
 	deur string // adres van de voordeur
 	rela string
 	log  *logboek
@@ -177,7 +180,7 @@ func startServer(t *testing.T, s sleutels) *server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &server{t: t, map_: project(t), deur: deur, rela: "127.0.0.1:" + rela, log: &logboek{}, klr: make(chan error, 1)}
+	u := &server{t: t, map_: project(t), data: filepath.Join(t.TempDir(), "data"), deur: deur, rela: "127.0.0.1:" + rela, log: &logboek{}, klr: make(chan error, 1)}
 	u.cmd = exec.Command(zelf, "--project="+u.map_, "--port="+rela, "--read-only", "--allowed-origin="+publiek,
 		"--jwt-issuer="+uitgev, "--jwt-audience="+doel, "--jwt-jwks-url="+s.url, "--jwt-header=Authorization")
 	for _, e := range os.Environ() {
@@ -185,7 +188,8 @@ func startServer(t *testing.T, s sleutels) *server {
 			u.cmd.Env = append(u.cmd.Env, e)
 		}
 	}
-	u.cmd.Env = append(u.cmd.Env, "OEFENTOETS_TEST_SERVER=1", VoordeurVar+"="+deur)
+	u.cmd.Env = append(u.cmd.Env, "OEFENTOETS_TEST_SERVER=1", VoordeurVar+"="+deur,
+		LeerdataVar+"="+filepath.Join(u.data, "leerdata.db"))
 	u.cmd.Stdout, u.cmd.Stderr = u.log, u.log
 	if err := u.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -288,7 +292,7 @@ func TestTweeLeerlingen(t *testing.T) {
 	u := startServer(t, s)
 	a, b := token(t, s.key, "usr_anna", nil), token(t, s.key, "usr_bram", nil)
 
-	if _, p := u.pagina(a, "/"); !strings.Contains(p, "nog niet bewaard") || strings.Contains(p, "geen account nodig") {
+	if _, p := u.pagina(a, "/"); !strings.Contains(p, "bewaart je scores") || strings.Contains(p, "geen account nodig") {
 		t.Errorf("tekst met login: %.300s", p)
 	}
 
@@ -355,6 +359,69 @@ func TestTweeLeerlingen(t *testing.T) {
 		t.Error("de vervolgsessie is van iedereen")
 	}
 
+	// De voortgang van Anna is alleen van haar. Elke pagina staat in deze
+	// lijst; een nieuwe pagina laat de test falen tot hij hier ook staat.
+	adres := map[string]string{"/": "/", "/toets/{id}": "/toets/TS-ELZMUD", "/sessie/{id}": "/sessie/" + van, "/voortgang": "/voortgang",
+		"/voortgang/{id}": "/voortgang/TS-ELZMUD", "/gegevens": "/gegevens", "/_menu": "/_menu"}
+	var paden []string
+	for _, r := range paginas.Patronen() {
+		if adres[r] == "" {
+			t.Errorf("pagina %s staat niet in de lijst van deze test", r)
+			continue
+		}
+		paden = append(paden, paginaPad(adres[r]))
+	}
+	const download = "/api/halyard/gegevens.json"
+	paden = append(paden, "/api/halyard"+fig, "/api/halyard/shell", "/api/halyard/figuren/x.svg", download)
+
+	_, vanAnna := u.vraag(a, "GET", download, nil, nil)
+	if n := strings.Count(vanAnna, `"vraagId"`); n < 10 || !strings.Contains(vanAnna, "usr_anna") {
+		t.Fatalf("download van Anna: %d antwoorden: %.300s", n, vanAnna)
+	}
+	req, _ := http.NewRequest("GET", "http://"+u.deur+download, nil)
+	req.Header.Set("Authorization", "Bearer "+a)
+	req.Header.Set("Origin", publiek)
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if h := res.Header; h.Get("Cache-Control") != "private, no-store" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") || h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("kopjes van de download: %v", h)
+	}
+	if _, p := u.pagina(a, "/gegevens"); strings.Contains(p, "niets over jou bewaard") {
+		t.Error("Mijn gegevens van Anna is leeg")
+	}
+	for _, pad := range paden {
+		if _, p := u.vraag(b, "GET", pad, nil, nil); strings.Contains(p, "usr_anna") {
+			t.Errorf("%s voor Bram noemt Anna", pad)
+		}
+	}
+	leeg := func(wie, tok string) bool {
+		t.Helper()
+		_, d := u.vraag(tok, "GET", download, nil, nil)
+		_, p := u.pagina(tok, "/voortgang")
+		if !strings.Contains(d, `"antwoorden": []`) {
+			return false
+		}
+		if !strings.Contains(p, "nog geen vragen gemaakt") {
+			t.Errorf("voortgang van %s past niet bij de download", wie)
+		}
+		return true
+	}
+	if !leeg("Bram", b) {
+		t.Error("Bram heeft antwoorden")
+	}
+
+	// Wissen door Bram laat Anna heel, en Anna kan zelf wissen.
+	pg, _ := u.pagina(b, "/gegevens")
+	if _, uit := u.submit(b, pg, "wisGegevens", "wissen", nil); !strings.Contains(uit, `"stored"`) {
+		t.Errorf("wissen door Bram: %.300s", uit)
+	}
+	if _, d := u.vraag(a, "GET", download, nil, nil); d != vanAnna {
+		t.Error("wissen door Bram raakt Anna")
+	}
+
 	// Tokens die niet deugen: 401 op elke route.
 	nu := time.Now()
 	geldig := strings.Split(a, ".")
@@ -369,7 +436,7 @@ func TestTweeLeerlingen(t *testing.T) {
 		"leerling unknown": token(t, s.key, "unknown", nil),
 		"alg none":         b64([]byte(`{"alg":"none","typ":"JWT"}`)) + "." + geldig[1] + ".",
 	} {
-		for _, pad := range []string{paginaPad("/"), paginaPad("/sessie/" + van), "/api/halyard" + fig, "/api/halyard/shell", "/api/halyard/figuren/x.svg"} {
+		for _, pad := range paden {
 			if code, b := u.vraag(tok, "GET", pad, nil, nil); code != 401 {
 				t.Errorf("token %s, %s: %d %.200s", naam, pad, code, b)
 			}
@@ -377,10 +444,16 @@ func TestTweeLeerlingen(t *testing.T) {
 		if code, _ := u.submit(tok, toets, "nakijken", "", nil); code != 401 {
 			t.Errorf("token %s, submit: %d", naam, code)
 		}
+		if code, _ := u.submit(tok, pg, "wisGegevens", "wissen", nil); code != 401 {
+			t.Errorf("token %s, wissen: %d", naam, code)
+		}
+	}
+	if _, d := u.vraag(a, "GET", download, nil, nil); d != vanAnna {
+		t.Error("een token dat niet deugt, veranderde iets")
 	}
 
 	// De webclient blijft niet achter op een gedeelde computer.
-	res, err := client.Get("http://" + u.deur + "/")
+	res, err = client.Get("http://" + u.deur + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,8 +477,10 @@ func TestTweeLeerlingen(t *testing.T) {
 	// Een andere website.
 	for naam, h := range map[string]map[string]string{
 		"zonder Origin": {"Origin": ""}, "vreemde Origin": {"Origin": "https://kwaad.test"}} {
-		if code, _ := u.vraag(a, "GET", paginaPad("/"), nil, h); code != 403 {
-			t.Errorf("%s: %d, verwacht 403", naam, code)
+		for _, pad := range []string{paginaPad("/"), download} {
+			if code, _ := u.vraag(a, "GET", pad, nil, h); code != 403 {
+				t.Errorf("%s, %s: %d, verwacht 403", naam, pad, code)
+			}
 		}
 	}
 
@@ -418,6 +493,14 @@ func TestTweeLeerlingen(t *testing.T) {
 	}
 	if code, _ := u.vraag(a, "POST", "/webhooks/idp", map[string]any{}, nil); code != 405 {
 		t.Errorf("webhook: %d, verwacht 405", code)
+	}
+
+	pg, _ = u.pagina(a, "/gegevens")
+	if _, uit := u.submit(a, pg, "wisGegevens", "wissen", nil); !strings.Contains(uit, `"stored"`) || !leeg("Anna", a) {
+		t.Errorf("wissen door Anna: %.300s", uit)
+	}
+	if _, p := u.pagina(a, "/sessie/"+van); !strings.Contains(p, "niet meer open") {
+		t.Error("de toets van Anna staat nog open na het wissen")
 	}
 
 	// Stoppen gaat netjes, en het logboek en rela bewaren niets van iemand.
@@ -450,6 +533,15 @@ func TestTweeLeerlingen(t *testing.T) {
 	})
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
+	}
+	lijst, err := os.ReadDir(u.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range lijst {
+		if b, _ := os.ReadFile(filepath.Join(u.data, e.Name())); bytes.Contains(b, []byte("usr_")) || bytes.Contains(b, []byte("VR-")) {
+			t.Errorf("%s bevat nog gegevens na het wissen", e.Name())
+		}
 	}
 	if t.Failed() {
 		t.Log(log)

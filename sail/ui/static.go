@@ -27,7 +27,7 @@ func webRoot(o Opties) http.Handler {
 		}))
 	}
 	bewaar := "no-cache"
-	if o.Login {
+	if o.Leerdata != nil {
 		bewaar = "no-store"
 	}
 	return bewijs(o.Bewijs, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -9,7 +9,8 @@ import (
 
 // Leerling is wie het verzoek doet. Zonder login is ID leeg.
 type Leerling struct {
-	ID string // de sub uit het token van Pratique
+	ID   string // de sub uit het token van Pratique
+	Mail string // om te tonen wie is ingelogd; nooit bewaren of loggen
 }
 
 // ErrGeen: de context kwam niet langs de ui.

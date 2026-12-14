@@ -13,10 +13,15 @@ import (
 // app met login.
 const VoordeurVar = "OEFENTOETS_VOORDEUR"
 
+// LeerdataVar noemt de database met de voortgang. Verplicht met login.
+const LeerdataVar = "OEFENTOETS_LEERDATA"
+
 // instellingen is wat main nodig heeft naast de vlaggen voor rela.
 type instellingen struct {
 	voordeur string // adres van de voordeur; leeg: zonder login
 	rela     string // adres van rela; alleen met login
+	leerdata string // bestand van de database; alleen met login
+	project  string // map van het rela-project; alleen met login
 }
 
 var (
@@ -53,6 +58,9 @@ func lees(args, omgeving []string) (*instellingen, error) {
 		return nil, errors.New("start met -read-only")
 	}
 	if !login {
+		if _, er := env[LeerdataVar]; er {
+			return nil, fmt.Errorf("%s is gezet, maar %s niet", LeerdataVar, VoordeurVar)
+		}
 		for _, v := range jwtVariabelen {
 			if _, er := env[v]; er {
 				return nil, fmt.Errorf("%s is gezet, maar %s niet", v, VoordeurVar)
@@ -81,6 +89,12 @@ func lees(args, omgeving []string) (*instellingen, error) {
 	if vlag["allowed-origin"] == "" {
 		return nil, errors.New("login vraagt om -allowed-origin met het publieke adres")
 	}
+	if vlag["project"] == "" {
+		return nil, errors.New("login vraagt om -project")
+	}
+	if env[LeerdataVar] == "" {
+		return nil, fmt.Errorf("login vraagt om %s met het bestand van de database", LeerdataVar)
+	}
 	poort, err := poortNummer(vlag["port"])
 	if err != nil {
 		return nil, fmt.Errorf("login vraagt om -port: %w", err)
@@ -99,7 +113,8 @@ func lees(args, omgeving []string) (*instellingen, error) {
 	if voordeurPoort == poort {
 		return nil, fmt.Errorf("%s en -port moeten verschillen", VoordeurVar)
 	}
-	return &instellingen{voordeur: voordeur, rela: net.JoinHostPort("127.0.0.1", strconv.Itoa(poort))}, nil
+	return &instellingen{voordeur: voordeur, rela: net.JoinHostPort("127.0.0.1", strconv.Itoa(poort)),
+		leerdata: env[LeerdataVar], project: vlag["project"]}, nil
 }
 
 // vlaggen leest args in de vorm -naam=waarde. Van allowed-origin, die vaker

@@ -24,6 +24,7 @@ func sessiePagina(s *sessie.Sessie, t *toets.Toets, path string, caps manifest.C
 	default:
 		toetsPagina(b, s, t)
 	}
+	nietBewaard(b, s)
 	if len(s.Meldingen) > 0 {
 		b.tekst("meldingen", "Niet alle vragen werken", md(strings.Join(s.Meldingen, "; ")),
 			"Deze vragen konden niet gemaakt worden: "+strings.Join(s.Meldingen, "; "), "warning")

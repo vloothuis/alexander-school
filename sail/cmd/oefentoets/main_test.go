@@ -30,6 +30,7 @@ func TestLeesZonderLogin(t *testing.T) {
 		{"--read-only --jwt-issuer=x", nil, false},
 		{"--read-only", []string{"RELA_JWT_ISSUER=x"}, false},
 		{"--read-only", []string{"RELA_DATAENTRY_USER=demo"}, true},
+		{"--read-only", []string{LeerdataVar + "=/x/y.db"}, false},
 	} {
 		in, err := lees(strings.Fields(c.args), c.env)
 		if (err == nil) != c.mag {
@@ -42,8 +43,9 @@ func TestLeesZonderLogin(t *testing.T) {
 }
 
 func TestLeesMetLogin(t *testing.T) {
-	const goed = "--read-only --port=8081 --allowed-origin=https://oefen.test --jwt-issuer=https://in.test --jwt-audience=oefen --jwt-jwks-url=https://in.test/jwks --jwt-header=Authorization"
-	deur := []string{VoordeurVar + "=127.0.0.1:8090"}
+	const goed = "--project=../toetsen --read-only --port=8081 --allowed-origin=https://oefen.test --jwt-issuer=https://in.test --jwt-audience=oefen --jwt-jwks-url=https://in.test/jwks --jwt-header=Authorization"
+	data := LeerdataVar + "=/var/lib/oefentoets/leerdata.db"
+	deur := []string{VoordeurVar + "=127.0.0.1:8090", data}
 	zonder := func(naam string) string {
 		var uit []string
 		for _, f := range strings.Fields(goed) {
@@ -68,6 +70,9 @@ func TestLeesMetLogin(t *testing.T) {
 	}{
 		"zonder read-only":        {zonder("read-only"), deur},
 		"zonder poort":            {zonder("port"), deur},
+		"zonder project":          {zonder("project"), deur},
+		"zonder leerdata":         {goed, deur[:1]},
+		"leerdata leeg":           {goed, []string{deur[0], LeerdataVar + "="}},
 		"zonder origin":           {zonder("allowed-origin"), deur},
 		"zonder uitgever":         {zonder("jwt-issuer"), deur},
 		"zonder doel":             {zonder("jwt-audience"), deur},
@@ -83,12 +88,12 @@ func TestLeesMetLogin(t *testing.T) {
 		"poort met nul":           {zonder("port") + " --port=08081", deur},
 		"poort met plus":          {zonder("port") + " --port=+8081", deur},
 		"poort 0":                 {zonder("port") + " --port=0", deur},
-		"voordeur leeg":           {goed, []string{VoordeurVar + "="}},
-		"voordeur overal":         {goed, []string{VoordeurVar + "=0.0.0.0:8090"}},
-		"voordeur zonder adres":   {goed, []string{VoordeurVar + "=:8090"}},
-		"voordeur localhost":      {goed, []string{VoordeurVar + "=localhost:8090"}},
-		"voordeur poort 0":        {goed, []string{VoordeurVar + "=127.0.0.1:0"}},
-		"zelfde poort":            {goed, []string{VoordeurVar + "=127.0.0.1:8081"}},
+		"voordeur leeg":           {goed, []string{VoordeurVar + "=", data}},
+		"voordeur overal":         {goed, []string{VoordeurVar + "=0.0.0.0:8090", data}},
+		"voordeur zonder adres":   {goed, []string{VoordeurVar + "=:8090", data}},
+		"voordeur localhost":      {goed, []string{VoordeurVar + "=localhost:8090", data}},
+		"voordeur poort 0":        {goed, []string{VoordeurVar + "=127.0.0.1:0", data}},
+		"zelfde poort":            {goed, []string{VoordeurVar + "=127.0.0.1:8081", data}},
 		"andere RELA-variabele":   {goed, append([]string{"RELA_MCP=1"}, deur...)},
 		"vaste gebruiker":         {goed, append([]string{"RELA_DATAENTRY_USER=demo"}, deur...)},
 		"login zonder voordeur":   {goed, nil},

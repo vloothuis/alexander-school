@@ -2,6 +2,7 @@ import type {} from "@sourcehaven/halyard/lit/app";
 import { Renderers } from "@sourcehaven/halyard/lit";
 import { registerComponents } from "@sourcehaven/halyard-components";
 import "@sourcehaven/halyard-components/style.css";
+import { metOpnieuwInloggen } from "./opnieuw";
 
 // De Halyard-webclient met de renderers van halyard-components, op de binding
 // van de oefentoets-server. Paden van pagina's zijn paden in de adresbalk; de
@@ -16,7 +17,12 @@ const fetchMetReferer: typeof fetch = (input, init) =>
 
 const app = document.querySelector("halyard-app")!;
 app.renderers = registerComponents(new Renderers());
-app.fetch = fetchMetReferer;
+app.fetch = metOpnieuwInloggen({
+  fetch: fetchMetReferer,
+  herlaad: () => location.reload(),
+  opslag: () => sessionStorage,
+  nu: Date.now,
+});
 // Een plaatje in Markdown of op een flashcard is een pad op de server.
 app.asset = (path: string) => base + path;
 app.server = base;

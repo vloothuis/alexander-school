@@ -42,6 +42,16 @@ type Vraag struct {
 	// PositieNa is de positie van de sessiepagina vlak na de eerste poging.
 	// Een oudere positie komt van een pagina zonder de uitslag daarvan.
 	PositieNa int
+	// Begin is de eerste poging, zoals de voortgang hem bewaart; nil: nog niet.
+	Begin *EerstePoging
+}
+
+// EerstePoging is de uitslag van de eerste poging op een vraag.
+type EerstePoging struct {
+	Tijd    time.Time
+	Score   float64
+	Leeg    bool // geen enkel vakje was ingevuld
+	Bewaard bool // staat in leerdata
 }
 
 // Vast meldt of vakje naam niet meer mag veranderen: de vraag is klaar, of
@@ -70,6 +80,10 @@ func (v *Vraag) Poging(laatste bool) (herkans bool) {
 	}
 	b := v.Item.Q.Beoordeel(v.Antwoord)
 	v.Laatste = &b
+	if v.Begin == nil {
+		// Nu, want hieronder verdwijnt een foute keuze bij meerkeuze.
+		v.Begin = &EerstePoging{Tijd: time.Now(), Score: b.Score, Leeg: v.leeg()}
+	}
 	if v.Pogingen == 0 && !laatste && b.Score < 1 {
 		v.Pogingen, v.Eerste = 1, b.Score
 		if v.Item.Q.Soort == toets.MC && v.Antwoord[toets.VeldAntwoord] != "" {
@@ -85,6 +99,21 @@ func (v *Vraag) Poging(laatste bool) (herkans bool) {
 		v.Punten = v.Eerste + max(0, b.Score-v.Eerste)/2
 	}
 	return false
+}
+
+// Openstaand is een eerste poging die nog niet bewaard is.
+type Openstaand struct {
+	VraagID, OnderdeelID string
+	Begin                EerstePoging
+}
+
+func (v *Vraag) leeg() bool {
+	for _, n := range v.Item.Q.Namen() {
+		if strings.TrimSpace(v.Antwoord[n]) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // Oefenen is de stand van een oefenronde.
@@ -161,6 +190,14 @@ type Sessie struct {
 	Kaart     *Kaarten
 	Meldingen []string // vragen die niet gemaakt konden worden
 
+	// Telling is leerdata.Leerling.Telling bij het begin van de sessie.
+	Telling int
+	// Vorige zijn eerste pogingen uit de vorige sessie die nog niet bewaard
+	// zijn.
+	Vorige []Openstaand
+	// NietBewaard: de laatste poging om de voortgang te bewaren mislukte.
+	NietBewaard bool
+
 	// Versie telt elke wijziging; het is de positie van de pagina.
 	Versie int
 
@@ -223,6 +260,7 @@ func Grootte(s *Sessie) int {
 	for _, v := range s.Vragen {
 		tel(v)
 	}
+	n += 128 * len(s.Vorige)
 	if s.Oefen != nil {
 		// Een fout beantwoorde vraag komt tot twee keer terug in de rij
 		// (paginas, controleer). Reken die herhalingen nu al mee.
@@ -311,6 +349,21 @@ func (o *Opslag) Haal(id, eigenaar string) *Sessie {
 	}
 	s.laatst = o.nu()
 	return s
+}
+
+// VergeetVan haalt alle sessies van eigenaar weg. Zonder login (eigenaar
+// leeg) doet hij niets.
+func (o *Opslag) VergeetVan(eigenaar string) {
+	if eigenaar == "" {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for id, s := range o.sessies {
+		if s.eigenaar == eigenaar {
+			o.verwijder(id)
+		}
+	}
 }
 
 // Aantal geeft het aantal sessies.

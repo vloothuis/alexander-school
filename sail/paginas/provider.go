@@ -16,6 +16,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/leerling"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/toets"
@@ -29,12 +30,18 @@ type Provider struct {
 	Catalogus Catalogus
 	Opslag    *sessie.Opslag
 	Sommen    toets.Sommen
-	Login     bool // elke sessie hoort bij de leerling uit de context
+	// Leerdata bewaart de voortgang. Nil: zonder login, en dan bewaart de app
+	// niets. Anders hoort elke sessie bij de leerling uit de context.
+	Leerdata *leerdata.Opslag
 }
 
 // Shell is de shell van de app.
 func (p *Provider) Shell(context.Context) (*halyard.Shell, error) {
-	return &halyard.Shell{Halyard: halyard.Version, Title: "Oefentoetsen", Home: "/", Lang: "nl", TimeZone: "Europe/Amsterdam"}, nil
+	s := &halyard.Shell{Halyard: halyard.Version, Title: "Oefentoetsen", Home: "/", Lang: "nl", TimeZone: "Europe/Amsterdam"}
+	if p.login() {
+		s.Menu = padMenu
+	}
+	return s, nil
 }
 
 // Topics: alle pagina's zijn statisch; ze veranderen alleen door een submit.
@@ -42,43 +49,33 @@ func (p *Provider) Topics(context.Context, string, manifest.Caps) ([]string, err
 	return nil, server.ErrStatic
 }
 
-// Page bouwt een pagina.
-func (p *Provider) Page(ctx context.Context, path string, caps manifest.Caps) (*halyard.Page, error) {
-	u, err := url.Parse(path)
-	if err != nil || !strings.HasPrefix(u.Path, "/") {
+func (p *Provider) indexPagina(_ context.Context, v verzoek) (*halyard.Page, error) {
+	return index(v.cat, v.caps, p.login()), nil
+}
+
+func (p *Provider) startPagina(_ context.Context, v verzoek) (*halyard.Page, error) {
+	t := v.cat.Toets(v.id)
+	if t == nil {
 		return nil, server.ErrNotFound
 	}
-	delen := strings.Split(strings.Trim(u.Path, "/"), "/")
-	cat, err := p.Catalogus(ctx)
+	return startscherm(t, v.path, v.q, v.caps), nil
+}
+
+func (p *Provider) toonSessie(ctx context.Context, v verzoek) (*halyard.Page, error) {
+	s, err := p.sessie(ctx, v.id)
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case u.Path == "/":
-		return index(cat, caps, p.Login), nil
-	case len(delen) == 2 && delen[0] == "toets":
-		t := cat.Toets(delen[1])
-		if t == nil {
-			return nil, server.ErrNotFound
-		}
-		return startscherm(t, path, u.Query(), caps), nil
-	case len(delen) == 2 && delen[0] == "sessie":
-		s, err := p.sessie(ctx, delen[1])
-		if err != nil {
-			return nil, err
-		}
-		if s == nil {
-			return verlopen(path, caps), nil
-		}
-		s.Mu.Lock()
-		defer s.Mu.Unlock()
-		t := cat.Toets(s.ToetsID)
-		if t == nil {
-			return verlopen(path, caps), nil
-		}
-		return sessiePagina(s, t, path, caps), nil
+	if s == nil {
+		return verlopen(v.path, v.caps), nil
 	}
-	return nil, server.ErrNotFound
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	t := v.cat.Toets(s.ToetsID)
+	if t == nil {
+		return verlopen(v.path, v.caps), nil
+	}
+	return sessiePagina(s, t, v.path, v.caps), nil
 }
 
 // sessie geeft de sessie als hij van de leerling van dit verzoek is, en
@@ -119,7 +116,7 @@ func index(cat *toets.Catalogus, caps manifest.Caps, login bool) *halyard.Page {
 	b := nieuw(caps, "/", "Oefentoetsen", "1")
 	intro := "Kies een toets. Je hebt geen account nodig en er wordt niets over jou bewaard."
 	if login {
-		intro = "Kies een toets. Je voortgang wordt nog niet bewaard."
+		intro = "Kies een toets. De app bewaart je scores, zodat je bij Voortgang ziet wat je al kent. Bij Mijn gegevens lees je er meer over."
 	}
 	b.tekst("intro", "", intro, intro, "")
 	var periode, eerste, laatste string
@@ -258,6 +255,9 @@ func (p *Provider) Submit(ctx context.Context, sub *halyard.Submit, caps manifes
 	if problem != nil {
 		return &halyard.Outcome{Outcome: halyard.Refused, Refused: []halyard.Problem{*problem}}, nil
 	}
+	if a.ID == actieWis && u.Path == padGegevens && p.login() {
+		return p.wisGegevens(ctx, sub.Path, caps)
+	}
 	if a.ID != "start" || len(delen) != 2 || delen[0] != "toets" {
 		return refused(halyard.CodeUnknownAction, "", "Deze actie bestaat niet."), nil
 	}
@@ -303,6 +303,13 @@ func (p *Provider) start(ctx context.Context, t *toets.Toets, sub *halyard.Submi
 	s := &sessie.Sessie{ToetsID: t.ID, Modus: modus, Code: uint32(code), Delen: gekozen, Max: max}
 	if err := vul(s, t, p.Sommen); err != nil {
 		return refused(halyard.CodeInvalid, "", err.Error()), nil
+	}
+	if p.login() {
+		ik, err := p.ik(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.Telling = ik.Telling()
 	}
 	return p.bewaar(ctx, s)
 }
@@ -432,6 +439,9 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 	default:
 		return refused(halyard.CodeUnknownAction, "", "Deze actie bestaat niet."), nil
 	}
+	if err := p.legVast(ctx, s); err != nil {
+		return nil, err
+	}
 	s.Raak()
 	if v != nil && v.Pogingen > 0 && v.PositieNa == 0 {
 		v.PositieNa = s.Positie()
@@ -548,6 +558,9 @@ func bewaarFout(err error) string {
 
 // foutOpnieuw maakt een nieuwe sessie met alleen de vragen die niet goed waren.
 func (p *Provider) foutOpnieuw(ctx context.Context, s *sessie.Sessie) (*halyard.Outcome, error) {
+	if err := p.legVast(ctx, s); err != nil {
+		return nil, err
+	}
 	n := &sessie.Sessie{ToetsID: s.ToetsID, Modus: sessie.ModusToets, Code: s.Code, Delen: s.Delen, Max: s.Max}
 	for _, v := range s.Vragen {
 		if v.Score < 1 {
@@ -557,5 +570,10 @@ func (p *Provider) foutOpnieuw(ctx context.Context, s *sessie.Sessie) (*halyard.
 	if len(n.Vragen) == 0 {
 		return refused(halyard.CodeConflict, "", "Alle vragen waren goed."), nil
 	}
+	// Anders telt het nieuwe antwoord, na de uitleg, als de eerste poging.
+	// De telling blijft de oude: is er intussen gewist, dan bewaart ook de
+	// nieuwe sessie niets.
+	n.Vorige, _ = openstaand(s)
+	n.NietBewaard, n.Telling = s.NietBewaard, s.Telling
 	return p.bewaar(ctx, n)
 }

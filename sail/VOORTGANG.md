@@ -1,5 +1,6 @@
 # Voortgang per leerling: ontwerp en dreigingsmodel
-Status: stap 1 en 2 uit hoofdstuk 8 zijn gebouwd. De app bewaart nog niets. Dit document vult [ONTWERP.md](ONTWERP.md)
+Status: stap 1, 2 en 3 uit hoofdstuk 8 zijn gebouwd. De app bewaart met login de antwoorden, nog niet de
+flashcards. Dit document vult [ONTWERP.md](ONTWERP.md)
 aan. Verwijzingen naar code: `rela:` is de checkout `rela/school` (commit 2731696), `pratique:` is commit
 0d764bf, `halyard:` is commit d1c9140. Punten met **(geprobeerd)** zijn op 13 december 2026 getest met de
 huidige `oefentoets` en zelfgemaakte tokens.
@@ -75,16 +76,13 @@ stand van een stap en de knop "Ga verder".
   Titels van vragen en onderdelen staan erbij. Rijen waarvan de vraag niet meer bestaat, staan er ook in, met
   alleen het id.
 - **Wissen:** met een bevestiging. Alle rijen gaan in één transactie weg, en ook de lopende sessies.
-  `secure_delete` overschrijft de vrijgekomen ruimte. Daarna haalt `wal_checkpoint(TRUNCATE)` de oude inhoud
-  uit het WAL-bestand. Lukt dat niet meteen, dan probeert de app het opnieuw.
-- **Wisregister:** per wisactie de dag, de reden (leerling, termijn, beheerder of herstel) en het aantal
-  rijen. Geen `sub`. Een regel blijft een jaar staan.
+  Daarna maakt `VACUUM` het bestand opnieuw, zonder resten van de gewiste rijen.
 - **Back-ups**, ook die van voor een migratie, verdwijnen na 14 dagen. Het scherm zegt dat wissen daar zo lang
   kan duren. Na terugzetten wist de app opnieuw wie intussen gewist was (zie 4, "Wislijst").
 
 **Buiten de app.** Pratique heeft een eigen PostgreSQL-database met e-mailadressen, met eigen back-ups. De
-beheerder kiest daarvan de termijn. Het auditlog van Pratique blijft minstens 12 maanden
-(`pratique:docs/10-operations.md:641-643`). Pratique verwijdert nooit een gebruiker
+beheerder kiest daarvan de termijn. Het auditlog van Pratique gaat standaard naar het logboek
+van de server. In de database blijft het minstens 12 maanden (`pratique:docs/10-operations.md:641-643`). Pratique verwijdert nooit een gebruiker
 (`pratique:docs/06-guide.md:351`). "Wissen" in de app raakt dit niet. Het scherm zegt dat (zie 9.6).
 
 ### Privacy: voorstel voor de eigenaar
@@ -188,7 +186,7 @@ gebruikt zijn. Een grote oefenronde telt voor ruim 1 MB, dus zonder grens in MB 
 opslag vullen. `Bewaar` rekent eerst uit of er dan plaats is, en gooit pas daarna weg. Met login mag alles samen
 256 MB zijn. Zonder login blijven de oude grenzen.
 
-**Tekst.** Met login zegt het eerste scherm: "Je voortgang wordt nog niet bewaard." De webclient staat met login
+**Tekst.** Met login zegt het eerste scherm wat de app bewaart. De webclient staat met login
 op `no-store`.
 
 **Logboek.** Faalt een token, dan logt rela zelf het pad, en dat kan het id van een sessie bevatten. Door de
@@ -221,7 +219,7 @@ eigen controles bij de start toe, zie 4.
 **Keuze: een eigen SQLite-bestand.** De belangrijkste reden: rela blijft alleen-lezen, dus een fout in een
 toegangsregel kan geen leerling tonen. De prijs is dat de app zelf de toegang controleert. Dat houden we
 klein: het pakket `leerdata` geeft alleen een `Leerling` uit, gemaakt met de principal van het verzoek. Elke
-functie hangt aan die `Leerling`. Geen functie neemt een leerling-id van buiten aan. `modernc.org/sqlite` zit
+functie hangt aan die `Leerling`. Geen pagina of formulier geeft een leerling-id door. `modernc.org/sqlite` zit
 al in het programma via rela.
 
 ### Plek en start
@@ -234,7 +232,7 @@ eigen vlag kan niet zonder meer, want rela weigert onbekende vlaggen. De app sta
 
 ### Schema
 ```sql
-CREATE TABLE leerling (id INTEGER PRIMARY KEY AUTOINCREMENT,  -- nooit opnieuw gebruikt
+CREATE TABLE leerling (id INTEGER PRIMARY KEY,  -- willekeurig, 63 bits
   sub TEXT NOT NULL UNIQUE, laatst TEXT NOT NULL) STRICT;
 CREATE TABLE antwoord (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DELETE CASCADE,
   vraag TEXT NOT NULL, dag TEXT NOT NULL, onderdeel TEXT NOT NULL,
@@ -247,21 +245,114 @@ CREATE TABLE reflectie (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DEL
   toets TEXT NOT NULL, dag TEXT NOT NULL,
   zeker INTEGER CHECK (zeker BETWEEN 1 AND 4), goed TEXT, aanpak TEXT,
   PRIMARY KEY (leerling, toets, dag)) STRICT, WITHOUT ROWID;
-CREATE TABLE wisregister (id INTEGER PRIMARY KEY,
-  dag TEXT NOT NULL, reden TEXT NOT NULL, rijen INTEGER NOT NULL) STRICT;
 ```
 
 - **Migratie:** `PRAGMA user_version` en genummerde stappen in de code. Elke stap is een transactie. Voor een
   stap maakt de app een back-up. Een nieuwere versie dan het programma kent: niet starten.
-- **Instellingen per verbinding**, in de DSN: WAL, `busy_timeout`, `foreign_keys`, `secure_delete` en `BEGIN
-  IMMEDIATE`. rela beschrijft waarom een losse `PRAGMA` niet genoeg is (`rela:internal/sqlitedb/sqlitedb.go`).
+- **Instellingen per verbinding**, in de DSN: `journal_mode=DELETE`, `busy_timeout`, `foreign_keys`,
+  `secure_delete` en `BEGIN IMMEDIATE`. rela beschrijft waarom een losse `PRAGMA` niet genoeg is (`rela:internal/sqlitedb/sqlitedb.go`).
 - **Back-up:** elke nacht `VACUUM INTO` naar een map ernaast. Alle back-ups, ook die van voor een migratie,
   verdwijnen na 14 dagen. De beheerder kopieert ze versleuteld naar een andere plek, met dezelfde termijn.
-- **Wislijst:** een los bestand `gewist.jsonl`, buiten de back-up. De app schrijft er vlak voor het wissen een
-  SHA-256 van `sub` en het tijdstip in. Na het terugzetten wist de app elke leerling die na het maken van die
-  back-up gewist is. De hash blijft een persoonsgegeven, want Pratique kent de `sub`. Een regel verdwijnt
-  daarom na 14 dagen. De beheerder bewaart buiten de server alleen de nieuwste kopie. Zonder de lijst start de
-  app niet met een teruggezette back-up, tenzij de beheerder dat uitdrukkelijk toestaat.
+- **Wislijst:** een los bestand `gewist.jsonl` naast de database, met de id's van gewiste leerlingen. Zo komt
+  niemand terug met een oude back-up. De beheerder bewaart buiten de server alleen de nieuwste kopie. Zie "Stap
+  3 precies".
+
+### Stap 3 precies
+**Aanzetten.** Met login is `OEFENTOETS_LEERDATA` verplicht; zonder login is hij verboden. `main` opent de
+database voordat rela start, dus ook voordat de voordeur opengaat. Lukt dat niet, dan stopt het programma met
+een foutcode. `main` sluit de database pas als rela en het onderhoud gestopt zijn.
+
+**Pakket `leerdata`.** `Open` geeft een `Opslag`. `Opslag.Voor(sub)` geeft een `Leerling` en weigert een lege
+`sub`. Alleen de laag die het token leest, levert die `sub`. Alleen een `Leerling` kan antwoorden bewaren, lezen of
+wissen. Het schema heeft in deze stap `leerling` en `antwoord`. `kaart` en `reflectie` komen met een migratie in
+stap 4 en 6.
+
+**Eén verbinding, geen WAL.** De app gebruikt één verbinding met `journal_mode=DELETE` en één slot voor lezen en
+schrijven. Voor een paar leerlingen is dat snel genoeg. Een WAL-bestand kan na een crash oude rijen terugbrengen
+in een teruggezette back-up, en een mislukt checkpoint geeft geen fout (allebei geprobeerd). Wachten op het slot
+en de actie zelf duren samen hoogstens 3 seconden. Wie het slot heeft, neemt nooit het slot van een sessie.
+
+**Openen.**
+1. Los symbolische links in het pad op, en controleer de map: 0700, niet in het project, geen `.git` erboven.
+   Een map die niet bestaat, maakt de app zelf. Het bestand ontstaat met 0600.
+2. Neem een slot (`flock`) op `leerdata.db.slot`. Een tweede proces op dezelfde database start niet.
+3. Staat er een `leerdata.db.terug`, controleer die dan: `PRAGMA quick_check`, de versie en de tabellen. Gooi daarna de oude database
+   met `-wal`, `-shm` en `-journal` weg, en geef de back-up de gewone naam. De beheerder zet dus nooit zelf
+   bestanden over elkaar.
+4. Maak een nieuwe database met een lege wislijst. Bestaat de database al en de wislijst niet, dan start de app
+   niet. De beheerder legt dan de kopie terug, of een leeg bestand als hij het risico aanvaardt. Is de
+   database weg terwijl er back-ups zijn, dan start de app ook niet.
+5. Wis iedereen die op de wislijst staat.
+
+**Bewaren.** `Poging` legt bij de eerste poging meteen de score en "leeg" vast, want daarna wist hij een foute
+keuze. De sessie onthoudt erbij de dag en of het antwoord al bewaard is. Na elke submit bewaart de app in één
+transactie alle eerste pogingen die nog niet bewaard zijn. Mislukt dat, dan gaat de toets door, staat de
+melding op de pagina, en probeert de volgende submit het opnieuw. "Alleen foute vragen opnieuw" neemt over wat
+nog niet bewaard is, en ook de telling, zodat een tweede poging niet de eerste wordt. Bewaren gaat door als de browser weggaat.
+Een herhaling in een oefenronde telt niet. De score wordt naar beneden afgerond, dus alleen een helemaal goed
+antwoord geeft 100. `laatst` gaat nooit terug. Wie net na middernacht een vraag opnieuw maakt, begint een nieuwe
+dag; dat aanvaarden we. Dat geldt ook voor wie na een databasefout een heel nieuwe toets begint.
+
+**Wissen.** Per leerling telt de app in het geheugen hoe vaak er gewist is, de **telling**. Een sessie onthoudt de
+telling van haar begin. Is die verouderd, dan weigert `leerdata` het antwoord. Zo kan een lopend verzoek niets
+terugzetten. De volgorde onder het slot: regel in de wislijst (met `fsync`), rijen weg, telling omhoog, `VACUUM`.
+Daarna verdwijnen de lopende sessies. `VACUUM` is nodig: met alleen `secure_delete` bleef soms een rest van een rij
+in het bestand staan (geprobeerd). Mislukt de wislijst of de transactie, dan gaat de regel weer weg, is er niets
+gewist, en zegt het scherm dat. Is er niets te wissen, dan komt er ook geen regel. Wissen gaat door als de
+browser weggaat, en vraagt een submit met een bevestiging.
+
+**Wislijst.** `leerling.id` is een willekeurig getal van 63 bits. Een regel in `gewist.jsonl` bevat alleen dat id en
+de dag: `{"dag": …, "id": …}`. Bij **elke** start wist de app deze id's. Wie na het wissen terugkomt, heeft een
+nieuw id en blijft dus staan. Dit werkt voor elke back-up, ook voor een snapshot van de hostingpartij. Regels
+blijven 13 maanden; een nog oudere back-up valt onder de termijn van een jaar. Een halve laatste regel (door een
+crash) knipt de app af. Elke andere onleesbare regel houdt de start tegen.
+
+**Onderhoud.** Bij de start en daarna elke nacht vanaf 3 uur, elk onderdeel los van de andere: oude back-ups
+weg, oude regels van de wislijst weg, de termijn toepassen, `VACUUM`, en een back-up als die er van die dag nog
+niet is. Mislukt er iets, dan volgt een regel in het logboek en een uur later een nieuwe poging. De termijn wordt
+bij de start toegepast voordat de voordeur opengaat.
+
+**Back-up.** `VACUUM INTO` naar een leeg tijdelijk bestand met 0600 in `backup/`. Daarna `quick_check`, `fsync` op
+bestand en map, en pas dan de naam `leerdata-2026-12-14.db`. De datum in de naam bepaalt wanneer een back-up weg
+mag. Achtergebleven tijdelijke bestanden verdwijnen bij elk onderhoud.
+
+**Routes.** `paginas` krijgt een tabel met alle routes in plaats van een `switch`. De test met twee leerlingen
+heeft een eigen lijst en vergelijkt die met de tabel. De app kent de nieuwe routes alleen met login:
+
+| Route | Wat |
+|---|---|
+| `/voortgang` | Per toets: per onderdeel hoeveel onderwerpen bekend zijn. |
+| `/voortgang/{toets}` | De onderwerpen per onderdeel, met "bekend", "nog niet" met score en dag, "gezien, niet gemaakt" of "nog niet gemaakt". |
+| `/gegevens` | Wat de app bewaart, hoelang, wie erbij kan, downloaden en wissen. |
+| `/_menu` | De schermen, het e-mailadres en "Uitloggen". |
+| `/api/halyard/gegevens.json` | De download. Alleen GET, `no-store`, als bijlage. |
+
+Een onderwerp zonder tekst (een som of een figuur) heet "Som 3" of "Figuur 2", naar de plaats in het
+onderdeel. De download bevat `sub`, `laatst`, en per antwoord de id's, de titels, de dag en de score.
+
+**Webclient.** Bij een 401 herlaadt hij de pagina, behalve als hij dat in de laatste minuut al deed. Het tijdstip
+staat in `sessionStorage`. Een markering die een geslaagd verzoek wist, kan een lus geven als het ene adres
+200 geeft en het andere 401. Kan hij niets in `sessionStorage` zetten, dan herlaadt hij niet.
+
+**Logboek.** De app logt bij onderhoud en fouten alleen aantallen en de fout, nooit een `sub` of het id van een
+vraag.
+
+| Extra dreiging in deze stap | Maatregel |
+|---|---|
+| Een lopend verzoek zet gewiste gegevens terug. | De telling per leerling, gecontroleerd onder hetzelfde slot als het wissen. |
+| Een teruggezette back-up of snapshot brengt een leerling terug. | De wislijst met willekeurige id's, toegepast bij elke start, voordat de voordeur opengaat. |
+| Oude hulpbestanden van SQLite mengen zich met een back-up. | De app zet zelf terug en gooit ze eerst weg. Geen WAL. |
+| Een half geschreven back-up lijkt een goede. | Tijdelijke naam, `quick_check`, `fsync`, dan hernoemen. |
+| Een andere gebruiker van de server leest de database of een back-up. | Map 0700, bestanden 0600, gecontroleerd bij elke start. |
+| Een andere website start de download of het wissen. | rela eist een bekende `Origin` of `Referer`. Wissen is een POST met JSON. |
+| De download blijft achter op een gedeelde computer. | De tekst bij de knop waarschuwt daarvoor. |
+| Een tekst uit een vraag wordt opmaak of een script op het scherm. | Tekst gaat door `md`, en de download is JSON met `nosniff` als bijlage. |
+| Een trage of volle schijf legt de toets stil. | Hoogstens 3 seconden wachten, en de toets gaat door. |
+
+Restrisico's van deze stap:
+- Verwijderde bestanden kunnen op de schijf leesbaar blijven. Advies: een versleutelde schijf.
+- Een klok die ver vooruit staat, wist leerlingen en back-ups. Advies: NTP, en back-ups ook buiten de server.
+- Is de kopie van de wislijst ouder dan de laatste wisactie, dan merkt niemand dat bij het terugzetten.
 
 ### Gelijktijdig gebruik
 | Geval | Gedrag |
@@ -269,7 +360,7 @@ CREATE TABLE wisregister (id INTEGER PRIMARY KEY,
 | Twee apparaten | Elk heeft een eigen sessie. Voor een vraag telt het eerste antwoord van de dag. Bij een kaart kan alleen de eerste keuze van de dag het bakje laten stijgen; "Nog niet" zet het altijd op 0. |
 | Dubbele tik | De sessie houdt hem nu al tegen. De primaire sleutel doet dat nog eens. |
 | Lange sessie | Elk verzoek draagt een vers token. De sessie blijft 4 uur zonder gebruik, hoogstens 12 uur. Na middernacht telt de nieuwe dag. |
-| Wissen tijdens een toets | Opslaan en wissen delen een slot per leerling. Wissen zet eerst de lopende sessies stil. Een stilgezette sessie bewaart niets meer, dus de leerling komt niet ongemerkt terug. |
+| Wissen tijdens een toets | Opslaan en wissen delen één slot. Een sessie van voor het wissen bewaart niets meer, dus de leerling komt niet ongemerkt terug. |
 | De database is vol of kapot | De toets gaat door. De pagina meldt: "Je voortgang wordt nu niet bewaard." |
 
 ### Sessies krijgen een eigenaar
@@ -374,8 +465,8 @@ Wat verdwijnt, telt nergens meer mee, ook niet in "nodig". De oude rijen blijven
 bewaart.
 
 Halyard mist op het web één ding: opnieuw inloggen na een 401. Dat lossen we op in `ui/web/src/main.ts`, die
-de client al een eigen `fetch` geeft. Een markering in `sessionStorage` zorgt dat hij maar één keer herlaadt.
-Een geslaagd verzoek wist de markering. Wat iOS en de terminal missen, staat in 8 onder "Later".
+de client al een eigen `fetch` geeft. Een tijdstip in `sessionStorage` zorgt dat hij hoogstens één keer per
+minuut herlaadt (zie "Stap 3 precies"). Wat iOS en de terminal missen, staat in 8 onder "Later".
 
 ## 7. Dreigingsmodel
 **Bezittingen.** De voortgang en reflectie van minderjarigen. De koppeling tussen `sub` en e-mailadres (in
@@ -395,7 +486,8 @@ app naar de database (bestandsrechten). Git naar de app (inhoud, geen leerlingen
 | Het login-cookie van Pratique lekt via de app. Het geldt voor het hele account, tot 24 uur. | De voordeur haalt `Cookie` weg voor rela en de UI. Niets logt headers. Een test stuurt een cookie mee en controleert dat de UI het niet krijgt en dat het in geen enkel logboek staat. |
 | Een andere website stuurt een submit (CSRF). | rela eist een bekende `Origin` of `Referer` op heel `/api/`, ook bij lezen. Het cookie is `SameSite=Lax`. Halyard accepteert alleen JSON. Een GET schrijft nooit. |
 | Iemand laat een leerling ongemerkt in een ander account werken. | Pratique controleert het inlogformulier op CSRF. Het menu toont wie is ingelogd. |
-| Een vreemde maakt een account. | Alleen op uitnodiging. Zonder lidmaatschap geen token. |
+| Een vreemde maakt een account. | Iedereen kan bij Pratique een inlogcode vragen, en dan ontstaat een account. Zonder lidmaatschap geeft dat geen token, dus geen toegang. Alleen de beheerder voegt leden toe. |
+| **Leden van één organisatie zien elkaars e-mailadres** in `/__pratique/admin/`. Dat geldt ook voor een gewoon lid. | De handleiding waarschuwt. Mag het niet, geef dan elke leerling een eigen organisatie. De voortgang is nooit zichtbaar. |
 | Gedeelde computer thuis of op school. | `strict`, uitloggen in het menu, e-mailadres in beeld. Pagina's staan op `no-store`, ook de webclient met login. "Overal uitloggen" bestaat in Pratique. |
 | Leerlinggegevens komen in git. | Start weigert een bestand in een git-map. De server draait op een kopie van `toetsen/`, niet op een clone. Geen echte gegevens in tests. |
 | **rela schrijft zelf een e-mailadres in `toetsen/`.** Een geweigerde schrijfactie op `/api/v1` komt met `sub` en e-mailadres in `toetsen/.rela/audit/` (geprobeerd). Git negeert die map. | De voordeur laat `/api/v1` niet door, dus dit kan alleen vanaf de server zelf. Een test leest na een volledige ronde of `.rela/audit` geen principal bevat. |
@@ -409,10 +501,10 @@ app naar de database (bestandsrechten). Git naar de app (inhoud, geen leerlingen
 - De beheerder kan de database lezen, en via Pratique zien wie wie is. Dat is niet te voorkomen. "Mijn
   gegevens" zegt het in gewone taal.
 - Wie achter een ingelogde computer gaat zitten, ziet alles van die leerling en kan het wissen.
-- Pratique bewaart e-mailadressen, en IP-adressen in zijn auditlog. Ook de back-ups van Pratique vallen buiten
+- Pratique bewaart e-mailadressen, en een auditlog. Ook de back-ups van Pratique vallen buiten
   "Wissen".
-- Gaan de server en de kopie van de wislijst samen verloren, dan kan een back-up gewiste gegevens van
-  hoogstens 14 dagen terugbrengen. De leerling moet dan opnieuw wissen.
+- Gaan de server en de kopie van de wislijst samen verloren, dan kan een back-up gewiste gegevens
+  terugbrengen. De leerling moet dan opnieuw wissen.
 
 ## 8. Bouwvolgorde
 Elke stap is een eigen PR en werkt op zichzelf.
@@ -421,7 +513,7 @@ Elke stap is een eigen PR en werkt op zichzelf.
 |---|---|---|
 | 1 | Vaste id's: `omzetten.js` slaat bestaande toetsen over; een `sleutel` per som; README aanpassen; id's in `toets.Item`; kaarten op id. | Opnieuw omzetten wijzigt niets. Een vraag of som ertussen verandert geen ander id. Een dubbele of ontbrekende sleutel geeft een melding. Elke som van nu geeft met dezelfde code dezelfde opgave als eerst. |
 | 2 | Identiteit, voordeur, startcontroles, eigenaar van een sessie. Nog niets bewaren. | De negatieve test hieronder. Het cookie komt niet in de UI en niet in een logboek. Alleen `/api/halyard/` gaat door. |
-| 3 | `leerdata` met `antwoord`; "Mijn gegevens" met wissen en downloaden; back-up, wislijst en termijn; een eenvoudig scherm Voortgang; menu; 401 in de webclient. Tegelijk Pratique op de server, met handleiding. | Eerste poging telt, tweede niet. Leeg geeft geen score en verlaagt niets. Kijken maakt geen rij. Twee gelijktijdige antwoorden geven één rij. Na wissen staat de `sub` niet meer in het bestand of de WAL. Terugzetten brengt een gewiste leerling niet terug. De export bevat vervallen vragen. Een kapotte database stopt de toets niet. Twee keer 401 geeft één herlaadbeurt. Met de hand: in- en uitloggen, terugknop. |
+| 3 | `leerdata` met `antwoord`; "Mijn gegevens" met wissen en downloaden; back-up, wislijst en termijn; een eenvoudig scherm Voortgang; menu; 401 in de webclient. Tegelijk Pratique op de server, met handleiding. | Eerste poging telt, tweede niet. Leeg geeft geen score en verlaagt niets. Kijken maakt geen rij. Twee gelijktijdige antwoorden geven één rij. Na wissen staat geen rest van de leerling in de map, behalve in back-ups. Terugzetten brengt een gewiste leerling niet terug. De export bevat vervallen vragen. Een kapotte database stopt de toets niet. Twee keer 401 geeft één herlaadbeurt. Met de hand: in- en uitloggen, terugknop. |
 | 4 | Kaarten bewaren. "Wis voortgang" weg met login. | Een bakje stijgt één keer per dag, ook met twee apparaten. "Nog niet" en daarna "Wist ik" geeft 0. Migratie met een back-up ervoor. |
 | 5 | `blok` en `stap`, de berekening, het scherm Nu. | Beide voorbeelden uit 5. Randen: eerste dag, streefdatum, dag erna, middernacht, zomertijd, 0 eenheden, weggehaalde toets, niets haalbaar. |
 | 6 | Reflectie, en de grafiek en "Oefen deze" op Voortgang. | Pagina's zijn geldig met alle caps en met alleen de basis. Een onderdeel van een andere toets wordt geweigerd. |
@@ -460,6 +552,6 @@ zijn de punten met "geprobeerd" getest. De test maakt tokens voor leerling A en 
    achter. Wil je beide gelijk houden, dan moet elke vraag in `vragen.js` een vast id krijgen.
 5. **Moet een lopende toets een herstart overleven?** Advies: nee. Dan moeten ook getypte antwoorden op
    schijf. Nagekeken vragen zijn al bewaard. Rol nieuwe versies uit als niemand oefent.
-6. **Wat gebeurt er met het account in Pratique?** Advies: de beheerder zet het lidmaatschap uit als de
-   leerling stopt, en haalt het e-mailadres met de hand uit de database. Pratique heeft daar geen functie
+6. **Wat gebeurt er met het account in Pratique?** Advies: de beheerder verwijdert het lidmaatschap als de
+   leerling stopt (zie [INSTALLEREN.md](INSTALLEREN.md)), en haalt het e-mailadres met de hand uit de database. Pratique heeft daar geen functie
    voor. Dat geldt ook na de termijn van een jaar.

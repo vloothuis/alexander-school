@@ -8,6 +8,7 @@ require (
 	github.com/vloothuis-lieuwes/halyard-components/go v0.1.3-0.20261213140743-174036ef5545
 	github.com/vloothuis-lieuwes/halyard/go v0.2.1-0.20261213132558-d1c914082548
 	golang.org/x/text v0.44.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
@@ -127,7 +128,6 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.64.0 // indirect
 )
 
 require (
