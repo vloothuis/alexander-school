@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,6 +54,9 @@ func (p *Provider) legVast(ctx context.Context, s *sessie.Sessie) error {
 	if !p.login() {
 		return nil
 	}
+	if s.Kaart != nil {
+		return p.legKaartenVast(ctx, s)
+	}
 	open, nieuw := openstaand(s)
 	if len(open) == 0 {
 		return nil
@@ -86,6 +90,53 @@ func (p *Provider) legVast(ctx context.Context, s *sessie.Sessie) error {
 	return nil
 }
 
+// legKaartenVast bewaart de keuzes van s die nog niet bewaard zijn, en neemt
+// de bewaarde stand over, ook die van een ander apparaat.
+func (p *Provider) legKaartenVast(ctx context.Context, s *sessie.Sessie) error {
+	k := s.Kaart
+	if len(k.Open) == 0 {
+		return nil
+	}
+	ik, err := p.ik(ctx)
+	if err != nil {
+		return err
+	}
+	stand, err := ik.BewaarKaarten(ctx, s.Telling, k.Open)
+	s.NietBewaard = err != nil
+	if err != nil {
+		if !errors.Is(err, leerdata.ErrGewist) {
+			slog.Error("voortgang niet bewaard", "keuzes", len(k.Open), "fout", err)
+		}
+		return nil
+	}
+	k.Stand, k.Open, k.NietGeladen = stand, nil, false
+	return nil
+}
+
+// laadKaarten zet de bewaarde stand in een nieuwe ronde. Lukt dat niet, dan
+// begint de ronde leeg, met een melding.
+func laadKaarten(ctx context.Context, ik *leerdata.Leerling, k *sessie.Kaarten) {
+	k.Bewaart = true
+	g, err := ik.Lees(ctx)
+	if err != nil {
+		k.NietGeladen = true
+		slog.Error("flashcards niet geladen", "fout", err)
+		return
+	}
+	if g.Kaarten != nil {
+		k.Stand = g.Kaarten
+	}
+}
+
+// vandaag is de dag van een keuze. Zonder login leeg: dan bewaart de app
+// niets, en stijgt een kaart bij elke "Wist ik".
+func (p *Provider) vandaag() string {
+	if !p.login() {
+		return ""
+	}
+	return leerdata.Dag(time.Now())
+}
+
 // openstaand geeft de eerste pogingen die nog niet bewaard zijn, de oudste
 // eerst. nieuw zijn die van s zelf. Een herhaling in een oefenronde telt
 // niet: de uitleg was net in beeld.
@@ -105,9 +156,14 @@ func openstaand(s *sessie.Sessie) (open []sessie.Openstaand, nieuw []*sessie.Eer
 }
 
 // positie verandert als er iets bewaard of gewist is, zodat de client een
-// oude pagina niet houdt.
+// oude pagina niet houdt. Een kaart kan veranderen zonder nieuwe rij; daarom
+// telt de inhoud van de kaarten mee.
 func positie(g *leerdata.Gegevens) string {
-	return strconv.Itoa(len(g.Antwoorden)) + "-" + g.Laatst
+	h := fnv.New64a()
+	for _, id := range slices.Sorted(maps.Keys(g.Kaarten)) {
+		fmt.Fprintln(h, id, g.Kaarten[id])
+	}
+	return fmt.Sprintf("%d-%s-%x", len(g.Antwoorden), g.Laatst, h.Sum64())
 }
 
 func (p *Provider) lees(ctx context.Context) (*leerdata.Gegevens, error) {
@@ -125,10 +181,10 @@ func (p *Provider) voortgangPagina(ctx context.Context, v verzoek) (*halyard.Pag
 	}
 	b := nieuw(v.caps, v.path, "Voortgang", positie(g))
 	uitleg := fmt.Sprintf("Een onderwerp is bekend als je eerste antwoord van de laatste dag voor minstens %d%% goed was.", voortgang.Bekend)
-	b.tekst("uitleg", "", uitleg, uitleg, "")
+	b.tekst("uitleg", "", uitleg+"\n\n"+kaartRegel, uitleg+" "+kaartRegel, "")
 	leeg := true
 	for _, t := range v.cat.Toetsen {
-		delen := voortgang.Van(t, g.Antwoorden)
+		delen := voortgang.Van(t, g)
 		geoefend := false
 		for _, d := range delen {
 			geoefend = geoefend || d.Geoefend
@@ -139,26 +195,45 @@ func (p *Provider) voortgangPagina(ctx context.Context, v verzoek) (*halyard.Pag
 		leeg = false
 		eerste, laatste := "", ""
 		for _, d := range delen {
+			if len(d.Onderwerpen)+d.Kaarten == 0 {
+				continue
+			}
 			id := "o:" + d.ID
 			if eerste == "" {
 				eerste = id
 			}
 			laatste = id
-			b.blok(halyard.Block{ID: id, Type: typeEntry, Label: d.Titel, Props: halyard.Props{"text": bekendTekst(d)}})
+			b.blok(halyard.Block{ID: id, Type: typeEntry, Label: d.Titel, Props: halyard.Props{"text": strings.Join(standVan(d), " · ")}})
 			b.actie(halyard.Action{ID: "open:" + d.ID, Kind: halyard.KindOpen, Label: "Onderwerpen", To: padVoortgang + "/" + t.ID, Scope: blokScope(id)})
 		}
 		b.sectie("t:"+t.ID, t.Titel, eerste, laatste)
 	}
 	if leeg {
-		tekst := "Je hebt nog geen vragen gemaakt. Kies een toets om te beginnen."
+		tekst := "Je hebt nog geen vragen of flashcards gemaakt. Kies een toets om te beginnen."
 		b.tekst("leeg", "Nog niets te zien", tekst, tekst, "")
 	}
 	b.terug("terug", "Alle toetsen", "/", "")
 	return b.p, nil
 }
 
+// standVan noemt wat er bekend is: van de vragen en van de flashcards.
+func standVan(d voortgang.Onderdeel) []string {
+	var uit []string
+	if n := len(d.Onderwerpen); n > 0 {
+		uit = append(uit, bekendTekst(d))
+	}
+	if d.Kaarten > 0 {
+		uit = append(uit, kaartTekst(d))
+	}
+	return uit
+}
+
 func bekendTekst(d voortgang.Onderdeel) string {
 	return fmt.Sprintf("%d van %s bekend", d.Bekend, meervoud(len(d.Onderwerpen), "onderwerp", "onderwerpen"))
+}
+
+func kaartTekst(d voortgang.Onderdeel) string {
+	return fmt.Sprintf("%d van %s goed gekend", d.Gekend, meervoud(d.Kaarten, "flashcard", "flashcards"))
 }
 
 func (p *Provider) voortgangToets(ctx context.Context, v verzoek) (*halyard.Page, error) {
@@ -171,11 +246,16 @@ func (p *Provider) voortgangToets(ctx context.Context, v verzoek) (*halyard.Page
 		return nil, err
 	}
 	b := nieuw(v.caps, v.path, "Voortgang: "+t.Titel, positie(g))
-	for _, d := range voortgang.Van(t, g.Antwoorden) {
+	for _, d := range voortgang.Van(t, g) {
 		eerste, laatste := "", ""
+		if d.Kaarten > 0 {
+			eerste = "k:" + d.ID
+			laatste = eerste
+			b.blok(halyard.Block{ID: eerste, Type: typeEntry, Label: "Flashcards", Props: halyard.Props{"text": kaartTekst(d)}})
+		}
 		for i, w := range d.Onderwerpen {
 			id := fmt.Sprintf("w:%s:%d", d.ID, i+1)
-			if i == 0 {
+			if eerste == "" {
 				eerste = id
 			}
 			laatste = id
@@ -186,7 +266,11 @@ func (p *Provider) voortgangToets(ctx context.Context, v verzoek) (*halyard.Page
 			b.blok(x)
 		}
 		if eerste != "" {
-			b.sectie("deel:"+d.ID, d.Titel+": "+bekendTekst(d), eerste, laatste)
+			titel := d.Titel
+			if len(d.Onderwerpen) > 0 {
+				titel += ": " + bekendTekst(d)
+			}
+			b.sectie("deel:"+d.ID, titel, eerste, laatste)
 		}
 	}
 	b.actie(open("oefen", "Deze toets maken", "/toets/"+t.ID, "main"))
@@ -232,7 +316,8 @@ func gegevens(path string, g *leerdata.Gegevens, caps manifest.Caps) *halyard.Pa
 	}
 	alinea("wat", "Wat de app bewaart",
 		"Per vraag en per dag bewaart de app één ding: de score van je eerste poging. Liet je de vraag leeg, dan bewaart de app dat je hem zag.",
-		"De app bewaart niet wat je typt, niet hoe laat je oefent, en niet je naam of e-mailadres. Flashcards bewaart de app nog niet.")
+		"Per flashcard bewaart de app hoe goed je hem kent, en de dag waarop je hem voor het laatst had.",
+		"De app bewaart niet wat je typt, niet hoe laat je oefent, en niet je naam of e-mailadres.")
 	alinea("wie", "Wie erbij kan",
 		"In de app zie alleen jij je voortgang. De beheerder van de server kan de gegevens ook lezen.",
 		"Het inloggen gaat via een ander programma, Pratique. Dat bewaart je e-mailadres. Vraag de beheerder als je dat ook weg wilt hebben.")
@@ -240,12 +325,9 @@ func gegevens(path string, g *leerdata.Gegevens, caps manifest.Caps) *halyard.Pa
 		"Oefen je een jaar niet, dan wist de app alles vanzelf.",
 		"Er zijn back-ups voor als de server stukgaat. Wat je wist, staat daar nog hoogstens 14 dagen in.")
 	aantal := "Er is nu niets over jou bewaard."
-	if n := len(g.Antwoorden); n > 0 {
-		is := "is"
-		if n > 1 {
-			is = "zijn"
-		}
-		aantal = fmt.Sprintf("Er %s %s bewaard. De laatste keer was op %s.", is, meervoud(n, "antwoord", "antwoorden"), datum(g.Laatst))
+	if n, k := len(g.Antwoorden), len(g.Kaarten); n+k > 0 {
+		aantal = fmt.Sprintf("De app bewaart nu %s en %s van jou. De laatste keer was op %s.",
+			meervoud(n, "antwoord", "antwoorden"), meervoud(k, "flashcard", "flashcards"), datum(g.Laatst))
 	}
 	if caps.Has(vocab.TypeDownloadV1) {
 		b.blok(halyard.Block{ID: "bestand", Type: typeEntry, Label: "Mijn gegevens downloaden", Props: halyard.Props{
@@ -322,6 +404,15 @@ type export struct {
 	Leerling   string           `json:"leerling"`
 	Laatst     string           `json:"laatst,omitempty"`
 	Antwoorden []exportAntwoord `json:"antwoorden"`
+	Flashcards []exportKaart    `json:"flashcards"`
+}
+
+type exportKaart struct {
+	Toets    string `json:"toets,omitempty"`
+	Begrip   string `json:"begrip,omitempty"`
+	Bakje    int    `json:"bakje"` // 0 tot 5; vanaf 3 goed gekend
+	Gezien   string `json:"gezien"`
+	BegripID string `json:"begripId"`
 }
 
 type exportAntwoord struct {
@@ -335,7 +426,7 @@ type exportAntwoord struct {
 }
 
 // Export geeft alle gegevens van de leerling van dit verzoek als JSON. Een
-// vraag die niet meer bestaat, staat er met alleen zijn id in.
+// vraag of begrip dat niet meer bestaat, staat er met alleen het id in.
 func (p *Provider) Export(ctx context.Context) ([]byte, error) {
 	g, err := p.lees(ctx)
 	if err != nil {
@@ -347,7 +438,11 @@ func (p *Provider) Export(ctx context.Context) ([]byte, error) {
 	}
 	type plek struct{ toets, onderdeel, vraag string }
 	vragen, onderdelen := map[string]plek{}, map[string]plek{}
+	begrippen := map[string]exportKaart{}
 	for _, t := range cat.Toetsen {
+		for _, b := range t.Begrippen {
+			begrippen[b.ID] = exportKaart{Toets: t.Titel, Begrip: b.Term}
+		}
 		for _, o := range t.Onderdelen {
 			onderdelen[o.ID] = plek{toets: t.Titel, onderdeel: o.Titel}
 			for i, varianten := range o.Onderwerpen {
@@ -357,7 +452,7 @@ func (p *Provider) Export(ctx context.Context) ([]byte, error) {
 			}
 		}
 	}
-	uit := export{Leerling: g.Sub, Laatst: g.Laatst, Antwoorden: []exportAntwoord{}}
+	uit := export{Leerling: g.Sub, Laatst: g.Laatst, Antwoorden: []exportAntwoord{}, Flashcards: []exportKaart{}}
 	for _, a := range g.Antwoorden {
 		x, ok := vragen[a.Vraag]
 		if !ok {
@@ -365,14 +460,22 @@ func (p *Provider) Export(ctx context.Context) ([]byte, error) {
 		}
 		uit.Antwoorden = append(uit.Antwoorden, exportAntwoord{a.Dag, x.toets, x.onderdeel, x.vraag, a.Score, a.Onderdeel, a.Vraag})
 	}
+	for _, id := range slices.Sorted(maps.Keys(g.Kaarten)) {
+		x := begrippen[id]
+		x.Bakje, x.Gezien, x.BegripID = g.Kaarten[id].Bakje, g.Kaarten[id].Gezien, id
+		uit.Flashcards = append(uit.Flashcards, x)
+	}
 	return json.MarshalIndent(uit, "", "  ")
 }
 
 // nietBewaard meldt op een sessiepagina dat de voortgang niet bewaard is.
 func nietBewaard(b *pagina, s *sessie.Sessie) {
-	if !s.NietBewaard {
-		return
+	switch {
+	case s.NietBewaard:
+		tekst := "Je voortgang wordt nu niet bewaard. Je kunt gewoon doorgaan."
+		b.tekst("nietBewaard", "Niet bewaard", tekst, tekst, "warning")
+	case s.Kaart != nil && s.Kaart.NietGeladen:
+		tekst := "Je eerdere voortgang kon niet geladen worden. Je kunt gewoon doorgaan."
+		b.tekst("nietBewaard", "Niet geladen", tekst, tekst, "warning")
 	}
-	tekst := "Je voortgang wordt nu niet bewaard. Je kunt gewoon doorgaan met de toets."
-	b.tekst("nietBewaard", "Niet bewaard", tekst, tekst, "warning")
 }

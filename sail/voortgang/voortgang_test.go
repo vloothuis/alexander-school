@@ -34,7 +34,7 @@ func TestVan(t *testing.T) {
 		"alleen leeg":              {[]leerdata.Antwoord{a("V1", "2026-01-01", -1), a("V2", "2026-01-03", -1)}, Gezien, 0, "2026-01-03"},
 		"eerst leeg, later gedaan": {[]leerdata.Antwoord{a("V1", "2026-01-05", -1), a("V2", "2026-01-03", 100)}, WelBekend, 100, "2026-01-03"},
 	} {
-		d := Van(tt, c.in)[0]
+		d := Van(tt, &leerdata.Gegevens{Antwoorden: c.in})[0]
 		w := d.Onderwerpen[0]
 		if w.Stand != c.stand || w.Score != c.score || w.Dag != c.dag {
 			t.Errorf("%s: %+v", naam, w)
@@ -45,5 +45,19 @@ func TestVan(t *testing.T) {
 		if w.Naam != "Wat is dit?" || d.Onderwerpen[1].Naam != "Som 2" {
 			t.Errorf("namen: %q %q", w.Naam, d.Onderwerpen[1].Naam)
 		}
+	}
+}
+
+func TestVanKaarten(t *testing.T) {
+	tt := &toets.Toets{Onderdelen: []*toets.Onderdeel{{ID: "OD-1", Sleutel: "een"}, {ID: "OD-2", Sleutel: "twee"}},
+		Begrippen: []*toets.Begrip{{ID: "BG-1", Onderdeel: "een"}, {ID: "BG-2", Onderdeel: "een"}, {ID: "BG-3", Onderdeel: "twee"}}}
+	g := &leerdata.Gegevens{Kaarten: map[string]leerdata.Kaart{"BG-1": {Bakje: 3}, "BG-2": {Bakje: 2}, "BG-WEG": {Bakje: 5}}}
+	d := Van(tt, g)
+	if len(d) != 2 || d[0].Kaarten != 2 || d[0].Gekend != 1 || !d[0].Geoefend || d[1].Kaarten != 1 || d[1].Gekend != 0 || d[1].Geoefend {
+		t.Errorf("%+v", d)
+	}
+	tt.Begrippen = append(tt.Begrippen, &toets.Begrip{ID: "BG-4"})
+	if d = Van(tt, g); len(d) != 3 || d[2].Kaarten != 1 || d[2].Geoefend {
+		t.Errorf("zonder onderdeel: %+v", d)
 	}
 }

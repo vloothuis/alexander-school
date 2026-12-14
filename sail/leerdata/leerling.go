@@ -49,27 +49,11 @@ func (l *Leerling) Bewaar(ctx context.Context, telling int, antwoorden []Antwoor
 	if len(antwoorden) == 0 {
 		return nil
 	}
-	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), kort)
-	defer stop()
-	if err := l.o.neem(ctx); err != nil {
-		return err
-	}
-	defer l.o.laat()
-	if l.Telling() != telling {
-		return ErrGewist
-	}
 	laatst := ""
 	for _, a := range antwoorden {
 		laatst = max(laatst, a.Dag)
 	}
-	return l.o.transactie(ctx, func(tx *sql.Tx) error {
-		var id int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO leerling (id, sub, laatst) VALUES (?, ?, ?)
-			ON CONFLICT (sub) DO UPDATE SET laatst = max(laatst, excluded.laatst) RETURNING id`,
-			rand.Int64N(1<<63-1)+1, l.sub, laatst).Scan(&id)
-		if err != nil {
-			return err
-		}
+	return l.schrijf(ctx, telling, laatst, func(ctx context.Context, tx *sql.Tx, id int64) error {
 		for _, a := range antwoorden {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO antwoord (leerling, vraag, dag, onderdeel, score) VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (leerling, vraag, dag) DO NOTHING`, id, a.Vraag, a.Dag, a.Onderdeel, a.Score); err != nil {
@@ -80,11 +64,36 @@ func (l *Leerling) Bewaar(ctx context.Context, telling int, antwoorden []Antwoor
 	})
 }
 
+// schrijf doet f in één transactie, met het id van de leerling, en maakt de
+// leerling zo nodig aan. Het gaat door als de browser weggaat.
+func (l *Leerling) schrijf(ctx context.Context, telling int, laatst string, f func(context.Context, *sql.Tx, int64) error) error {
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), kort)
+	defer stop()
+	if err := l.o.neem(ctx); err != nil {
+		return err
+	}
+	defer l.o.laat()
+	if l.Telling() != telling {
+		return ErrGewist
+	}
+	return l.o.transactie(ctx, func(tx *sql.Tx) error {
+		var id int64
+		err := tx.QueryRowContext(ctx, `INSERT INTO leerling (id, sub, laatst) VALUES (?, ?, ?)
+			ON CONFLICT (sub) DO UPDATE SET laatst = max(laatst, excluded.laatst) RETURNING id`,
+			rand.Int64N(1<<63-1)+1, l.sub, laatst).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return f(ctx, tx, id)
+	})
+}
+
 // Gegevens is alles wat de app van een leerling bewaart.
 type Gegevens struct {
 	Sub        string
 	Laatst     string // leeg: er is niets bewaard
 	Antwoorden []Antwoord
+	Kaarten    map[string]Kaart // per id van het begrip
 }
 
 // Lees geeft alle gegevens van de leerling, op dag en vraag.
@@ -108,15 +117,19 @@ func (l *Leerling) Lees(ctx context.Context) (*Gegevens, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rijen.Close()
 	for rijen.Next() {
 		var a Antwoord
 		if err := rijen.Scan(&a.Vraag, &a.Onderdeel, &a.Dag, &a.Score); err != nil {
-			return nil, err
+			return nil, errors.Join(err, rijen.Close())
 		}
 		g.Antwoorden = append(g.Antwoorden, a)
 	}
-	return g, rijen.Err()
+	// Eerst sluiten: er is maar één verbinding.
+	if err := errors.Join(rijen.Err(), rijen.Close()); err != nil {
+		return nil, err
+	}
+	g.Kaarten, err = leesKaarten(ctx, l.o.db, id)
+	return g, err
 }
 
 // Wis verwijdert alles van de leerling. Bij een fout is er niets gewist.

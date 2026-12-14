@@ -317,7 +317,7 @@ Het adres staat daarna nog in de back-ups van PostgreSQL, tot je die weggooit.
 De app maakt elke nacht na 3 uur zelf een back-up in `/var/lib/oefentoets/backup/`, zoals
 `leerdata-2027-01-15.db`. Na 14 dagen verwijdert hij die. Je hoeft daar niets voor te doen.
 
-Kopieer elke nacht de nieuwste back-up en `/var/lib/oefentoets/gewist.jsonl` versleuteld naar een andere plek:
+Kopieer elke nacht de nieuwste back-up zonder `.v1` in de naam (zie hoofdstuk 7) en `/var/lib/oefentoets/gewist.jsonl` versleuteld naar een andere plek:
 - Gooi de kopieën van de back-ups na 14 dagen weg.
 - Bewaar van `gewist.jsonl` alleen de nieuwste kopie. Daarin staan de id's van gewiste leerlingen. Zonder die
   lijst brengt een back-up hen terug.
@@ -377,6 +377,14 @@ sudo systemctl restart oefentoets
 
 Pratique gaat eerst, want de app haalt bij de start de sleutels op. Een draaiende app hoeft niet opnieuw te
 starten als alleen Pratique herstart.
+
+Een nieuwe versie kan de database van de app aanpassen. De app doet dat zelf bij de start, en maakt eerst een
+back-up zoals `leerdata-2027-01-15.v1.db`. De `v1` is de versie van de database. Ook die back-up verdwijnt na 14
+dagen. Lukt het aanpassen niet, dan start de app niet en staat de reden in het logboek, bij `leerdata openen`. De oude
+versie van het programma werkt dan nog.
+
+Terug naar de vorige versie van de app? Het oude programma kent de aangepaste database niet. Stop de app, installeer
+het oude programma en zet de back-up met `.v1` terug zoals in hoofdstuk 6. Wat daarna bewaard is, gaat verloren.
 
 Alleen nieuwe vragen? Voer dan de `rsync`-opdracht uit hoofdstuk 4 uit. De app leest ze binnen een minuut.
 

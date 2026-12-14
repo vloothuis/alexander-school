@@ -101,12 +101,12 @@ func TestPaginasMetLogin(t *testing.T) {
 			}
 			doeAls(t, alsAnna, p, caps, pg, "nakijken", nil)
 			na := alles()
-			for _, w := range []string{"nog geen vragen gemaakt", "Nog niet gemaakt", "niets over jou bewaard", "anna@mail.test", padUitloggen} {
+			for _, w := range []string{"nog geen vragen of flashcards gemaakt", "Nog niet gemaakt", "niets over jou bewaard", "anna@mail.test", padUitloggen} {
 				if !strings.Contains(voor, w) {
 					t.Errorf("voor de toets ontbreekt %q", w)
 				}
 			}
-			for _, w := range []string{"0 van 7 onderwerpen bekend", "maar niet gemaakt", "Er zijn 7 antwoorden"} {
+			for _, w := range []string{"0 van 7 onderwerpen bekend", "maar niet gemaakt", "7 antwoorden en 0 flashcards", "0 van 2 flashcards goed gekend"} {
 				if !strings.Contains(na, w) {
 					t.Errorf("na de toets ontbreekt %q", w)
 				}

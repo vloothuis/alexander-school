@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/toets"
 )
 
@@ -127,42 +128,46 @@ type Oefenen struct {
 
 // Kaarten is de stand van een flashcardronde.
 type Kaarten struct {
-	Alle     []toets.Begrip
-	Stapel   []int          // plekken in Alle; de eerste is de kaart van nu
-	Bakjes   map[string]int // per id van het begrip: 0 tot 5
-	Gedaan   int
-	Andersom bool
+	Alle   []toets.Begrip
+	Stapel []int                     // plekken in Alle; de eerste is de kaart van nu
+	Stand  map[string]leerdata.Kaart // per id van het begrip
+	// Bewaart: met login. De stand geldt dan ook na deze sessie.
+	Bewaart bool
+	// Open zijn de keuzes die nog niet bewaard zijn: hoogstens één per
+	// begrip per dag.
+	Open []leerdata.Keuze
+	// NietGeladen: de bewaarde stand kon bij het begin niet gelezen worden.
+	NietGeladen bool
+	Gedaan      int
+	Andersom    bool
 	// Beurt telt elke getoonde kaart in de sessie. Het blok-id van de kaart
 	// bevat hem, dus een tweede tik op een oude kaart wordt geweigerd, en de
 	// volgende kaart begint altijd op de voorkant.
 	Beurt int
 }
 
-// Bakje geeft het bakje van een begrip.
-func (k *Kaarten) Bakje(id string) int { return k.Bakjes[id] }
-
-// Gekend telt de begrippen in bakje 3 of hoger.
+// Gekend telt de begrippen die goed gekend zijn.
 func (k *Kaarten) Gekend() int {
 	n := 0
 	for _, b := range k.Alle {
-		if k.Bakjes[b.ID] >= 3 {
+		if k.Stand[b.ID].Bakje >= leerdata.BakjeGekend {
 			n++
 		}
 	}
 	return n
 }
 
-// Volgende verwerkt "Wist ik" (wist) of "Nog niet".
-func (k *Kaarten) Volgende(wist bool) {
+// Volgende verwerkt "Wist ik" (wist) of "Nog niet" op dag. Zonder login is
+// dag leeg.
+func (k *Kaarten) Volgende(wist bool, dag string) {
 	if len(k.Stapel) == 0 {
 		return
 	}
 	nu := k.Stapel[0]
 	id := k.Alle[nu].ID
-	if wist {
-		k.Bakjes[id] = min(5, k.Bakjes[id]+1)
-	} else {
-		k.Bakjes[id] = 0
+	k.Stand[id] = k.Stand[id].Na(wist, dag)
+	if k.Bewaart {
+		k.onthoud(leerdata.Keuze{Begrip: id, Dag: dag, Wist: wist})
 	}
 	k.Stapel = k.Stapel[1:]
 	k.Gedaan++
@@ -171,6 +176,18 @@ func (k *Kaarten) Volgende(wist bool) {
 		plek := min(3, len(k.Stapel))
 		k.Stapel = append(k.Stapel[:plek], append([]int{nu}, k.Stapel[plek:]...)...)
 	}
+}
+
+// onthoud zet een keuze in Open. "Nog niet" wint van "Wist ik" op dezelfde
+// dag, in welke volgorde dan ook.
+func (k *Kaarten) onthoud(c leerdata.Keuze) {
+	for i := range k.Open {
+		if o := &k.Open[i]; o.Begrip == c.Begrip && o.Dag == c.Dag {
+			o.Wist = o.Wist && c.Wist
+			return
+		}
+	}
+	k.Open = append(k.Open, c)
 }
 
 // Sessie is één toets, oefenronde of flashcardronde.
@@ -273,6 +290,10 @@ func Grootte(s *Sessie) int {
 	if s.Kaart != nil {
 		for _, b := range s.Kaart.Alle {
 			n += 64 + len(b.Term) + len(b.Uitleg)
+			if s.Kaart.Bewaart {
+				// De stand, en een open keuze van voor en na middernacht.
+				n += 256
+			}
 		}
 	}
 	return n

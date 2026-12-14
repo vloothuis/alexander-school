@@ -372,10 +372,25 @@ func TestTweeLeerlingen(t *testing.T) {
 		paden = append(paden, paginaPad(adres[r]))
 	}
 	const download = "/api/halyard/gegevens.json"
+
+	// Ook een flashcard van Anna.
+	st, _ := u.pagina(a, "/toets/TS-ELZMUD?modus=kaarten")
+	_, uit = u.submit(a, st, "start", "form:start", map[string]any{"modus": "kaarten", "delen": []string{"lin", "kwad", "pyth", "toep", "vorm"}, "max": "0", "code": ""})
+	if m = naarSessie.FindStringSubmatch(uit); m == nil {
+		t.Fatalf("flashcards: %.300s", uit)
+	}
+	ronde, tekst := u.pagina(a, "/sessie/"+m[1])
+	kaart := regexp.MustCompile(`"kaart-\d+"`).FindString(tekst)
+	if _, uit = u.submit(b, ronde, "wist", strings.Trim(kaart, `"`), nil); !strings.Contains(uit, "refused") {
+		t.Errorf("Bram kiest bij een kaart van Anna: %.300s", uit)
+	}
+	if _, uit = u.submit(a, ronde, "wist", strings.Trim(kaart, `"`), nil); !strings.Contains(uit, `"stored"`) {
+		t.Fatalf("flashcard: %.300s", uit)
+	}
 	paden = append(paden, "/api/halyard"+fig, "/api/halyard/shell", "/api/halyard/figuren/x.svg", download)
 
 	_, vanAnna := u.vraag(a, "GET", download, nil, nil)
-	if n := strings.Count(vanAnna, `"vraagId"`); n < 10 || !strings.Contains(vanAnna, "usr_anna") {
+	if n := strings.Count(vanAnna, `"vraagId"`); n < 10 || !strings.Contains(vanAnna, "usr_anna") || strings.Count(vanAnna, `"begripId"`) != 1 {
 		t.Fatalf("download van Anna: %d antwoorden: %.300s", n, vanAnna)
 	}
 	req, _ := http.NewRequest("GET", "http://"+u.deur+download, nil)
@@ -397,22 +412,32 @@ func TestTweeLeerlingen(t *testing.T) {
 			t.Errorf("%s voor Bram noemt Anna", pad)
 		}
 	}
+	// Met een eigen kaart ziet Bram alleen die.
+	st, _ = u.pagina(b, "/toets/TS-ELZMUD?modus=kaarten")
+	_, uit = u.submit(b, st, "start", "form:start", map[string]any{"modus": "kaarten", "delen": []string{"lin"}, "max": "0", "code": ""})
+	if m = naarSessie.FindStringSubmatch(uit); m == nil {
+		t.Fatalf("flashcards van Bram: %.300s", uit)
+	}
+	ronde, tekst = u.pagina(b, "/sessie/"+m[1])
+	u.submit(b, ronde, "wist", strings.Trim(regexp.MustCompile(`"kaart-\d+"`).FindString(tekst), `"`), nil)
+	if _, d := u.vraag(b, "GET", download, nil, nil); strings.Count(d, `"begripId"`) != 1 || strings.Contains(d, `"vraagId"`) {
+		t.Errorf("download van Bram: %.600s", d)
+	}
+	if _, d := u.vraag(a, "GET", download, nil, nil); d != vanAnna {
+		t.Error("de kaart van Bram verandert de download van Anna")
+	}
 	leeg := func(wie, tok string) bool {
 		t.Helper()
 		_, d := u.vraag(tok, "GET", download, nil, nil)
 		_, p := u.pagina(tok, "/voortgang")
-		if !strings.Contains(d, `"antwoorden": []`) {
+		if !strings.Contains(d, `"antwoorden": []`) || !strings.Contains(d, `"flashcards": []`) {
 			return false
 		}
-		if !strings.Contains(p, "nog geen vragen gemaakt") {
+		if !strings.Contains(p, "nog geen vragen of flashcards gemaakt") {
 			t.Errorf("voortgang van %s past niet bij de download", wie)
 		}
 		return true
 	}
-	if !leeg("Bram", b) {
-		t.Error("Bram heeft antwoorden")
-	}
-
 	// Wissen door Bram laat Anna heel, en Anna kan zelf wissen.
 	pg, _ := u.pagina(b, "/gegevens")
 	if _, uit := u.submit(b, pg, "wisGegevens", "wissen", nil); !strings.Contains(uit, `"stored"`) {

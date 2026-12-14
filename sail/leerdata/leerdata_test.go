@@ -162,17 +162,22 @@ func TestWissenLaatNietsAchter(t *testing.T) {
 			}
 			bewaar(t, anna, a...)
 			bewaar(t, bram, b...)
+			kies(t, anna, Keuze{fmt.Sprintf("GEHEIM-BG-%d", d), dag, true})
+			kies(t, bram, Keuze{"BG-1", dag, true})
 		}
 		n := len(lees(t, bram).Antwoorden)
 		telling := anna.Telling()
 		if err := anna.Wis(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if len(lees(t, anna).Antwoorden) != 0 || len(lees(t, bram).Antwoorden) != n {
+		if g := lees(t, anna); len(g.Antwoorden)+len(g.Kaarten) != 0 || len(lees(t, bram).Antwoorden) != n || len(lees(t, bram).Kaarten) != 1 {
 			t.Error("wissen raakt de verkeerde rijen")
 		}
 		if err := anna.Bewaar(ctx, telling, []Antwoord{{"GEHEIM-1", "GEHEIM-OD", "2026-12-14", pt(1)}}); !errors.Is(err, ErrGewist) {
 			t.Errorf("een oude sessie bewaart nog: %v", err)
+		}
+		if _, err := anna.BewaarKaarten(ctx, telling, []Keuze{{"GEHEIM-BG-1", "2026-12-14", true}}); !errors.Is(err, ErrGewist) {
+			t.Errorf("een oude ronde bewaart nog: %v", err)
 		}
 		sluit(t, o)
 		_ = filepath.WalkDir(m, func(p string, d fs.DirEntry, err error) error {
@@ -238,7 +243,7 @@ func TestTerugzettenBrengtNiemandTerug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(schema + "PRAGMA user_version = 99;"); err != nil {
+	if _, err := db.Exec(strings.Join(stappen, "") + "PRAGMA user_version = 99;"); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()

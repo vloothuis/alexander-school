@@ -9,6 +9,7 @@ import (
 	halyard "github.com/vloothuis-lieuwes/halyard/go"
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/toets"
 )
@@ -203,11 +204,20 @@ func oefenPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 // zie sessie.Kaarten.
 func kaartID(k *sessie.Kaarten) string { return "kaart-" + strconv.Itoa(k.Beurt) }
 
+// kaartRegel legt uit wanneer een kaart goed gekend is (leerdata.Kaart.Na).
+var kaartRegel = fmt.Sprintf("Een kaart is goed gekend als je hem op %d dagen meteen wist. "+
+	"Na \"Nog niet\" begin je opnieuw, en telt pas een volgende dag weer.", leerdata.BakjeGekend)
+
 func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	k := s.Kaart
 	id := kaartID(k)
-	b.tekst("stand", "Voortgang", fmt.Sprintf("Nog %d kaarten in deze ronde · %d van %d begrippen goed gekend", len(k.Stapel), k.Gekend(), len(k.Alle)),
-		fmt.Sprintf("Nog %d kaarten in deze ronde, %d van %d begrippen goed gekend.", len(k.Stapel), k.Gekend(), len(k.Alle)), "")
+	stand := fmt.Sprintf("Nog %d kaarten in deze ronde · %d van %d begrippen goed gekend", len(k.Stapel), k.Gekend(), len(k.Alle))
+	plat := fmt.Sprintf("Nog %d kaarten in deze ronde, %d van %d begrippen goed gekend.", len(k.Stapel), k.Gekend(), len(k.Alle))
+	// Alleen aan het begin en het eind: bij elke kaart staat het in de weg.
+	if k.Bewaart && (k.Gedaan == 0 || len(k.Stapel) == 0) {
+		stand, plat = stand+"\n\n"+kaartRegel, plat+" "+kaartRegel
+	}
+	b.tekst("stand", "Voortgang", stand, plat, "")
 	switch {
 	case len(k.Alle) == 0:
 		b.tekst(id, "Geen kaarten", "Voor deze onderdelen zijn nog geen flashcards.", "Voor deze onderdelen zijn nog geen flashcards.", "")
@@ -253,6 +263,9 @@ func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 		label = "Gewoon: eerst het begrip"
 	}
 	b.actie(submit("andersom", label, ""))
-	b.actie(halyard.Action{ID: "wis", Kind: halyard.KindSubmit, Label: "Wis voortgang", Scope: paginaScope(),
-		Confirm: "Alle voortgang van de flashcards wissen?"})
+	// Met login is er één plek die wist: "Mijn gegevens".
+	if !k.Bewaart {
+		b.actie(halyard.Action{ID: "wis", Kind: halyard.KindSubmit, Label: "Wis voortgang", Scope: paginaScope(),
+			Confirm: "Alle voortgang van de flashcards wissen?"})
+	}
 }

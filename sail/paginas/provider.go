@@ -1,6 +1,7 @@
 package paginas
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +34,8 @@ type Provider struct {
 	// Leerdata bewaart de voortgang. Nil: zonder login, en dan bewaart de app
 	// niets. Anders hoort elke sessie bij de leerling uit de context.
 	Leerdata *leerdata.Opslag
+
+	naLaden func() // voor tests: tussen het laden en het bewaren van een sessie
 }
 
 // Shell is de shell van de app.
@@ -304,14 +307,38 @@ func (p *Provider) start(ctx context.Context, t *toets.Toets, sub *halyard.Submi
 	if err := vul(s, t, p.Sommen); err != nil {
 		return refused(halyard.CodeInvalid, "", err.Error()), nil
 	}
-	if p.login() {
-		ik, err := p.ik(ctx)
-		if err != nil {
-			return nil, err
+	if !p.login() {
+		if s.Kaart != nil {
+			nieuweRonde(s.Kaart, "")
 		}
-		s.Telling = ik.Telling()
+		return p.bewaar(ctx, s)
 	}
-	return p.bewaar(ctx, s)
+	ik, err := p.ik(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Eerst de telling: wist de leerling tussendoor, dan bewaart deze sessie
+	// niets.
+	s.Telling = ik.Telling()
+	if s.Kaart != nil {
+		laadKaarten(ctx, ik, s.Kaart)
+		nieuweRonde(s.Kaart, p.vandaag())
+	}
+	if p.naLaden != nil {
+		p.naLaden()
+	}
+	out, err := p.bewaar(ctx, s)
+	if err != nil || ik.Telling() == s.Telling {
+		return out, err
+	}
+	// Er is gewist terwijl de sessie ontstond: VergeetVan zag hem misschien
+	// nog niet.
+	l, err := leerling.Uit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.Opslag.VergeetVan(l.ID)
+	return refused(halyard.CodeUnavailable, "", "Je gegevens zijn net gewist. Begin opnieuw."), nil
 }
 
 // vul stelt de vragen of kaarten van een nieuwe sessie samen.
@@ -332,13 +359,12 @@ func vul(s *sessie.Sessie, t *toets.Toets, sommen toets.Sommen) error {
 			s.Oefen.Rij = append(s.Oefen.Rij, &sessie.Vraag{Item: it, Antwoord: toets.Antwoorden{}})
 		}
 	case sessie.ModusKaarten:
-		s.Kaart = &sessie.Kaarten{Bakjes: map[string]int{}}
+		s.Kaart = &sessie.Kaarten{Stand: map[string]leerdata.Kaart{}}
 		for _, b := range t.Begrippen {
 			if b.Onderdeel == "" || slices.Contains(s.Delen, b.Onderdeel) {
 				s.Kaart.Alle = append(s.Kaart.Alle, *b)
 			}
 		}
-		nieuweRonde(s.Kaart)
 		return nil
 	}
 	for _, f := range fouten {
@@ -350,10 +376,20 @@ func vul(s *sessie.Sessie, t *toets.Toets, sommen toets.Sommen) error {
 	return nil
 }
 
-// nieuweRonde schudt de kaarten, met de kaarten in een laag bakje eerst.
-func nieuweRonde(k *sessie.Kaarten) {
+// nieuweRonde schudt de kaarten. Wat vandaag nog niet geweest is, gaat voor:
+// alleen die kaarten kunnen vandaag stijgen. Daarbinnen eerst de lage bakjes.
+func nieuweRonde(k *sessie.Kaarten, vandaag string) {
+	geweest := func(s leerdata.Kaart) int {
+		if vandaag != "" && s.Gezien >= vandaag {
+			return 1
+		}
+		return 0
+	}
 	k.Stapel = rand.Perm(len(k.Alle))
-	slices.SortStableFunc(k.Stapel, func(a, b int) int { return k.Bakje(k.Alle[a].ID) - k.Bakje(k.Alle[b].ID) })
+	slices.SortStableFunc(k.Stapel, func(a, b int) int {
+		x, y := k.Stand[k.Alle[a].ID], k.Stand[k.Alle[b].ID]
+		return cmp.Or(geweest(x)-geweest(y), x.Bakje-y.Bakje)
+	})
 	k.Gedaan = 0
 	k.Beurt++
 }
@@ -423,18 +459,19 @@ func (p *Provider) sessieSubmit(ctx context.Context, id string, sub *halyard.Sub
 		s.Oefen.I++
 		out = &halyard.Outcome{Outcome: halyard.Stored}
 	case "wist", "niet":
-		s.Kaart.Volgende(naam == "wist")
+		s.Kaart.Volgende(naam == "wist", p.vandaag())
 		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: kaartID(s.Kaart)}
 	case "andersom":
 		s.Kaart.Andersom = !s.Kaart.Andersom
 		s.Kaart.Beurt++
 		out = &halyard.Outcome{Outcome: halyard.Stored}
 	case "ronde":
-		nieuweRonde(s.Kaart)
+		nieuweRonde(s.Kaart, p.vandaag())
 		out = &halyard.Outcome{Outcome: halyard.Stored, Focus: kaartID(s.Kaart)}
 	case "wis":
-		s.Kaart.Bakjes = map[string]int{}
-		nieuweRonde(s.Kaart)
+		// Alleen zonder login: kaartPagina toont deze actie anders niet.
+		clear(s.Kaart.Stand)
+		nieuweRonde(s.Kaart, p.vandaag())
 		out = &halyard.Outcome{Outcome: halyard.Stored, Notice: "De voortgang is gewist."}
 	default:
 		return refused(halyard.CodeUnknownAction, "", "Deze actie bestaat niet."), nil

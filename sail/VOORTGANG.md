@@ -1,5 +1,5 @@
 # Voortgang per leerling: ontwerp en dreigingsmodel
-Status: stap 1, 2 en 3 uit hoofdstuk 8 zijn gebouwd. De app bewaart met login de antwoorden, nog niet de
+Status: stap 1 tot en met 4 uit hoofdstuk 8 zijn gebouwd. De app bewaart met login de antwoorden en de
 flashcards. Dit document vult [ONTWERP.md](ONTWERP.md)
 aan. Verwijzingen naar code: `rela:` is de checkout `rela/school` (commit 2731696), `pratique:` is commit
 0d764bf, `halyard:` is commit d1c9140. Punten met **(geprobeerd)** zijn op 13 december 2026 getest met de
@@ -57,7 +57,7 @@ Vier regels houden dit klein:
    het altijd op 0. Een kaart is gekend vanaf bakje 3 (zoals nu, `sessie.Kaarten.Gekend`), dus na minstens
    drie dagen. In de sessie zelf draait de ronde zoals nu.
 
-**Afgeleid, dus nergens opgeslagen:** de score per onderdeel en per week, de begrippen die vaak fout gaan, de
+**Afgeleid, dus nergens opgeslagen:** de score per onderdeel en per week, de begrippen die de leerling nu nog niet kent, de
 stand van een stap en de knop "Ga verder".
 
 ### Wat we niet bewaren
@@ -354,6 +354,74 @@ Restrisico's van deze stap:
 - Een klok die ver vooruit staat, wist leerlingen en back-ups. Advies: NTP, en back-ups ook buiten de server.
 - Is de kopie van de wislijst ouder dan de laatste wisactie, dan merkt niemand dat bij het terugzetten.
 
+### Stap 4 precies
+**Wat we bewaren.** Per leerling en per begrip één rij in `kaart`: het begrip, het bakje en de dag. Meer niet: geen
+geschiedenis, geen tijdstip, en niet hoe vaak de leerling een kaart zag.
+
+**Eén regel voor het bakje**, als functie in `leerdata`. De database en de sessie gebruiken dezelfde functie. Een
+keuze heeft een begrip, een dag en "wist ik" of "nog niet":
+
+| Keuze | De dag is later dan `gezien` | Dezelfde dag | Een eerdere dag |
+|---|---|---|---|
+| Wist ik | bakje + 1, hoogstens 5 | blijft gelijk | telt niet |
+| Nog niet | 0 | 0 | hoogstens 1 |
+
+Een eerdere dag komt alleen voor als een keuze van gisteren pas vandaag bewaard wordt. Na "Nog niet" gisteren kan
+het bakje vandaag hoogstens 1 zijn. Bij een eerdere dag verandert `gezien` niet.
+
+Een nieuwe kaart heeft bakje 0 en geen dag. Verder is `gezien` na een keuze de dag van die keuze. Zonder login
+is er geen dag, en stijgt het bakje bij elke "Wist ik", zoals nu.
+
+**Bewaren.** Na elke keuze leest, berekent en schrijft `BewaarKaarten` in één transactie onder het slot. Twee
+apparaten tegelijk laten een kaart dus niet twee keer stijgen. De functie controleert dezelfde telling als
+`Bewaar`, en geeft de stand van alle kaarten van de leerling terug. De sessie neemt die over. Bij elke bewaarde
+keuze gaat `laatst` mee, ook als het bakje gelijk blijft.
+
+**Na een fout.** De sessie houdt de keuzes die nog niet bewaard zijn, hoogstens één per begrip per dag: "Nog niet"
+wint van "Wist ik". De volgende submit probeert het opnieuw, de oudste dag eerst, in één transactie. Nog een keer dezelfde keuze bewaren verandert niets,
+ook als de eerste keer toch gelukt was. Een sessie duurt hoogstens 12 uur, dus de lijst blijft klein.
+
+**Beginnen.** Een nieuwe sessie leest eerst de telling, dan de bewaarde kaarten, en schudt daarna. De telling
+verandert niet meer, ook niet bij "Nog een ronde". Lukt het lezen niet, dan begint de ronde leeg, met de melding dat
+de eerdere voortgang niet geladen is. Na de eerste keuze die wel bewaard is, klopt de stand weer. Kaarten die vandaag nog niet geweest zijn komen eerst, en
+daarbinnen de laagste bakjes. "Wis voortgang" bestaat met login niet; de server weigert die actie dan ook.
+
+**Schermen.** De flashcards leggen met login uit: "Een kaart is goed gekend als je hem op 3 dagen meteen wist. Na
+'Nog niet' begin je opnieuw, en telt pas een volgende dag weer." Voortgang toont per onderdeel hoeveel flashcards goed gekend zijn, zonder lijst: een
+toets heeft tot 239 begrippen. "Mijn gegevens" en de download noemen de flashcards ook. De positie van deze
+pagina's hangt ook af van de kaarten (een hash), want een bakje kan veranderen zonder nieuwe rij. Wie alleen flashcards doet, ziet
+die ook bij Voortgang en "Mijn gegevens".
+
+**Migratie.** Het schema is een lijst van stappen. Een database met versie 1 krijgt bij de start, voordat de
+voordeur opengaat:
+1. oude back-ups weg, en de wislijst en de termijn, zodat een gewiste of verlopen leerling niet in de nieuwe
+   back-up komt;
+2. een back-up met de naam `leerdata-2026-12-15.v1.db`, of `.v1.2.db` als die naam al bestaat;
+3. de stap en het nieuwe versienummer, in één transactie. Mislukt die, dan gaat de back-up van punt 2 weer weg;
+4. het gewone onderhoud.
+
+Mislukt punt 1, 2 of 3, dan start de app niet en blijft het schema zoals het was. Een nieuwe database krijgt meteen
+alle stappen, zonder back-up.
+
+Ook deze back-up verdwijnt na 14 dagen. De controle van een back-up eist de tabellen die bij zijn versie horen. Het
+oude programma weigert een nieuwe database. Terug naar het oude programma kan met de back-up van voor de migratie;
+wat daarna bewaard is, gaat dan verloren.
+
+| Extra dreiging in deze stap | Maatregel |
+|---|---|
+| De client stuurt een begrip of bakje dat niet klopt. | De client stuurt alleen "Wist ik" of "Nog niet" bij de kaart van nu. Het begrip komt uit de sessie, het bakje uit de database. |
+| Een dubbele tik of een tweede apparaat laat een kaart te snel stijgen. | De regel hierboven, in één transactie. |
+| Een lopende ronde zet gewiste kaarten terug. | Dezelfde telling als bij antwoorden. |
+| Een migratie maakt de database stuk, of stopt halverwege. | Eerst een gecontroleerde back-up, dan één transactie. |
+| De back-up van voor de migratie bewaart gewiste leerlingen langer. | Eerst wissen, dan de back-up. Dezelfde 14 dagen. |
+| Een leerling vult de schijf. | Hoogstens één rij per begrip. |
+
+Restrisico's van deze stap:
+- Wie steeds "Wist ik" kiest zonder na te denken, krijgt een te mooie stand. Dat raakt alleen die leerling.
+- Mislukt het bewaren van de laatste kaart en stopt de leerling, dan gaat die keuze verloren. De melding stond er wel.
+- Valt de server uit tussen de back-up en de migratie, dan blijft die back-up staan, hoogstens 14 dagen.
+- Stond de klok vooruit, dan stijgen de kaarten van toen pas weer na die dag. Advies: NTP.
+
 ### Gelijktijdig gebruik
 | Geval | Gedrag |
 |---|---|
@@ -455,7 +523,7 @@ Wat verdwijnt, telt nergens meer mee, ook niet in "nodig". De oude rijen blijven
 | Scherm | Inhoud | Bestaande onderdelen |
 |---|---|---|
 | Nu (`/`) | Wat vandaag moet, "Ga verder", de stappen, daaronder alle toetsen. | `entry@1` met `tone@1`, `steps@1` met een link per stap, secties |
-| Voortgang | Per onderdeel de score en de lijn per week. De begrippen die vaak fout gaan, met "Oefen deze". | `dashboard@1`, `metric@1`, `chart@1` met `trend`, `record@1` |
+| Voortgang | Per onderdeel de score en de lijn per week. De begrippen die de leerling nu nog niet kent, met "Oefen deze". | `dashboard@1`, `metric@1`, `chart@1` met `trend`, `record@1` |
 | Reflectie | Na een toets: hoe zeker ben je, wat ging goed, wat pak je aan. Naast de cijfers. | formulier met `radio` en `choice` |
 | Mijn gegevens | Wat de app bewaart, wie erbij kan, downloaden en wissen. | `entry@1`, `download@1`, submit met `confirm` |
 | Menu | De schermen, het e-mailadres van wie is ingelogd, uitloggen. | `nav@1`, `record@1` met `href` |

@@ -19,6 +19,9 @@ const (
 	uurOnderhoud    = 3
 )
 
+func grensBackup(nu time.Time) string   { return Dag(nu.AddDate(0, 0, -dagenBackup)) }
+func grensLeerling(nu time.Time) string { return Dag(nu.AddDate(0, -maandenLeerling, 0)) }
+
 // Onderhoud doet elke nacht het onderhoud, tot ctx eindigt. Na een fout
 // probeert hij het een uur later opnieuw.
 func (o *Opslag) Onderhoud(ctx context.Context) {
@@ -58,9 +61,9 @@ func (o *Opslag) onderhoud(ctx context.Context) {
 		wat string
 		doe func() error
 	}{
-		{"oude back-ups weghalen", func() error { return o.ruimBackupsOp(Dag(nu.AddDate(0, 0, -dagenBackup))) }},
+		{"oude back-ups weghalen", func() error { return o.ruimBackupsOp(grensBackup(nu)) }},
 		{"wislijst inkorten", func() error { return o.snoeiWislijst(Dag(nu.AddDate(0, -maandenWislijst, 0))) }},
-		{"termijn toepassen", func() error { return o.pasTermijnToe(ctx, Dag(nu.AddDate(0, -maandenLeerling, 0))) }},
+		{"termijn toepassen", func() error { return o.pasTermijnToe(ctx, grensLeerling(nu)) }},
 		{"VACUUM", func() error { _, err := o.db.ExecContext(ctx, "VACUUM"); return err }},
 		{"back-up maken", func() error { return o.maakBackup(ctx, Dag(nu)) }},
 	} {
@@ -113,16 +116,26 @@ func (o *Opslag) ruimBackupsOp(grens string) error {
 
 // maakBackup maakt de back-up van dag, als die er nog niet is.
 func (o *Opslag) maakBackup(ctx context.Context, dag string) error {
+	if err := o.maakBackupMap(); err != nil {
+		return err
+	}
+	if naam := o.backupPad(dag); !bestaat(naam) {
+		return o.schrijfBackup(ctx, naam)
+	}
+	return nil
+}
+
+// maakBackupMap maakt de map voor back-ups, alleen leesbaar voor de app.
+func (o *Opslag) maakBackupMap() error {
 	if err := os.Mkdir(o.backups(), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	if err := os.Chmod(o.backups(), 0o700); err != nil {
-		return err
-	}
-	naam := filepath.Join(o.backups(), o.stam()+"-"+dag+".db")
-	if bestaat(naam) {
-		return nil
-	}
+	return os.Chmod(o.backups(), 0o700)
+}
+
+// schrijfBackup schrijft en controleert een back-up, en geeft hem pas daarna
+// zijn naam.
+func (o *Opslag) schrijfBackup(ctx context.Context, naam string) error {
 	// VACUUM INTO houdt de rechten van een leeg bestand; anders wordt het 0644.
 	tmp := naam + ".tmp"
 	if err := leegBestand(tmp); err != nil {

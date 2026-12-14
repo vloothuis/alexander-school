@@ -15,6 +15,7 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/leerling"
 	nk "github.com/vloothuis/alexander-school/sail/nakijken"
 	"github.com/vloothuis/alexander-school/sail/sessie"
@@ -1012,10 +1013,10 @@ func TestVraagKentID(t *testing.T) {
 
 // Twee kaarten met dezelfde term hebben elk een eigen bakje.
 func TestKaartOpID(t *testing.T) {
-	k := &sessie.Kaarten{Bakjes: map[string]int{}, Stapel: []int{0, 1},
+	k := &sessie.Kaarten{Stand: map[string]leerdata.Kaart{}, Stapel: []int{0, 1},
 		Alle: []toets.Begrip{{ID: "BG-1", Term: "blad"}, {ID: "BG-2", Term: "blad"}}}
-	k.Volgende(true)
-	if k.Bakje("BG-1") != 1 || k.Bakje("BG-2") != 0 {
-		t.Errorf("bakjes %v", k.Bakjes)
+	k.Volgende(true, "")
+	if k.Stand["BG-1"].Bakje != 1 || k.Stand["BG-2"].Bakje != 0 || k.Open != nil {
+		t.Errorf("stand %v", k.Stand)
 	}
 }

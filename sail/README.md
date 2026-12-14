@@ -21,8 +21,8 @@ rela.
 | `nakijken/` | Tekst en getallen nakijken, en de toevalsgenerator van de toetscode. |
 | `sommen/` | Voert de sommen-scripts (JavaScript) uit in goja, met grenzen. |
 | `sessie/` | De sessies van leerlingen, alleen in het geheugen. |
-| `leerdata/` | Bewaart de antwoorden per leerling in SQLite, alleen met login. Ook back-up, termijn en wissen. |
-| `voortgang/` | Rekent uit welke onderwerpen een leerling kent. |
+| `leerdata/` | Bewaart de antwoorden en flashcards per leerling in SQLite, alleen met login. Ook back-up, termijn en wissen. |
+| `voortgang/` | Rekent uit welke onderwerpen en flashcards een leerling kent. |
 | `leerling/` | Draagt wie het verzoek doet in de context. |
 | `voordeur/` | De kleine HTTP-server tussen Pratique en rela, alleen met login. |
 | `bron/` | Leest de toetsen uit de API van rela. |
@@ -65,7 +65,7 @@ vlaggen die hij niet kent.
 
 Met login staat [Pratique](VOORTGANG.md#3-wie-ben-je) voor de app. Elke toets
 hoort dan bij één leerling. De app bewaart per vraag de score van de eerste
-poging van een dag. De hele installatie staat in [INSTALLEREN.md](INSTALLEREN.md).
+poging van een dag, en per flashcard hoe goed de leerling hem kent. De hele installatie staat in [INSTALLEREN.md](INSTALLEREN.md).
 
 ```bash
 OEFENTOETS_VOORDEUR=127.0.0.1:8090 OEFENTOETS_LEERDATA=/var/lib/oefentoets/leerdata.db bin/oefentoets \

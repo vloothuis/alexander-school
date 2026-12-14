@@ -22,16 +22,21 @@ import (
 	_ "modernc.org/sqlite" // het stuurprogramma "sqlite"
 )
 
-// versie is de versie van het schema, in PRAGMA user_version.
-const versie = 1
-
-const schema = `
+// stappen maken het schema. Stap i brengt de database van versie i naar i+1
+// (PRAGMA user_version). Wijzig nooit een oude stap; voeg er een toe.
+var stappen = []string{`
 CREATE TABLE leerling (id INTEGER PRIMARY KEY,
   sub TEXT NOT NULL UNIQUE, laatst TEXT NOT NULL) STRICT;
 CREATE TABLE antwoord (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DELETE CASCADE,
   vraag TEXT NOT NULL, dag TEXT NOT NULL, onderdeel TEXT NOT NULL,
   score INTEGER CHECK (score BETWEEN 0 AND 100),
-  PRIMARY KEY (leerling, vraag, dag)) STRICT, WITHOUT ROWID;`
+  PRIMARY KEY (leerling, vraag, dag)) STRICT, WITHOUT ROWID;`, `
+CREATE TABLE kaart (leerling INTEGER NOT NULL REFERENCES leerling(id) ON DELETE CASCADE,
+  begrip TEXT NOT NULL, bakje INTEGER NOT NULL CHECK (bakje BETWEEN 0 AND 5), gezien TEXT NOT NULL,
+  PRIMARY KEY (leerling, begrip)) STRICT, WITHOUT ROWID;`}
+
+// tabellen zijn de namen van de tabellen per versie.
+var tabellen = [][]string{1: {"antwoord", "leerling"}, 2: {"antwoord", "kaart", "leerling"}}
 
 // De tijd die een verzoek hoogstens wacht, en een actie die alles herschrijft.
 const (
@@ -118,11 +123,8 @@ func openOp(ctx context.Context, pad, project string, nu func() time.Time) (_ *O
 	if o.db, err = verbind(pad); err != nil {
 		return nil, err
 	}
-	if err = o.maakSchema(ctx); err != nil {
+	if err = o.werkBij(ctx); err != nil {
 		return nil, err
-	}
-	if err = o.pasWislijstToe(ctx); err != nil {
-		return nil, fmt.Errorf("wislijst toepassen: %w", err)
 	}
 	o.onderhoud(ctx)
 	return o, nil
@@ -262,32 +264,92 @@ func controleer(ctx context.Context, pad string) error {
 	if uit != "ok" {
 		return errors.New("quick_check: de database is beschadigd")
 	}
-	var v, tabellen int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+	v, err := versieVan(ctx, db)
+	if err != nil {
 		return err
 	}
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN ('leerling', 'antwoord')").Scan(&tabellen); err != nil {
-		return err
-	}
-	if v < 1 || v > versie || tabellen != 2 {
+	if v < 1 || v > len(stappen) {
 		return fmt.Errorf("dit is geen database van deze app, of een van een nieuwer programma (versie %d)", v)
+	}
+	for _, naam := range tabellen[v] {
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = ?", naam).Scan(&n); err != nil {
+			return err
+		}
+		if n != 1 {
+			return fmt.Errorf("dit is geen database van deze app: de tabel %s ontbreekt", naam)
+		}
 	}
 	return db.Close()
 }
 
-func (o *Opslag) maakSchema(ctx context.Context) error {
-	var v int
-	if err := o.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+func versieVan(ctx context.Context, db *sql.DB) (v int, err error) {
+	err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
+	return v, err
+}
+
+// werkBij brengt het schema naar de laatste versie en past de wislijst toe.
+// Bij een fout start de app niet, en blijft het schema zoals het was.
+func (o *Opslag) werkBij(ctx context.Context) error {
+	v, err := versieVan(ctx, o.db)
+	if err != nil {
 		return err
 	}
-	switch {
-	case v == versie:
-		return nil
-	case v > versie:
-		return fmt.Errorf("de database heeft versie %d, dit programma kent %d", v, versie)
+	if v > len(stappen) {
+		return fmt.Errorf("de database heeft versie %d, dit programma kent %d", v, len(stappen))
 	}
+	if v == 0 {
+		if err := o.migreer(ctx, 0); err != nil {
+			return err
+		}
+	}
+	if err := o.pasWislijstToe(ctx); err != nil {
+		return fmt.Errorf("wislijst toepassen: %w", err)
+	}
+	if v == 0 || v == len(stappen) {
+		return nil
+	}
+	// Eerst opruimen en wissen: wie weg moet, komt niet in de back-up.
+	nu := o.nu().In(amsterdam)
+	if err := o.ruimBackupsOp(grensBackup(nu)); err != nil {
+		return err
+	}
+	if err := o.pasTermijnToe(ctx, grensLeerling(nu)); err != nil {
+		return err
+	}
+	if err := o.maakBackupMap(); err != nil {
+		return err
+	}
+	stam := fmt.Sprintf("%s.v%d", Dag(nu), v)
+	naam := o.backupPad(stam)
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(naam); errors.Is(err, fs.ErrNotExist) {
+			break
+		} else if err != nil {
+			return err
+		}
+		naam = o.backupPad(fmt.Sprintf("%s.%d", stam, i))
+	}
+	if err := o.schrijfBackup(ctx, naam); err != nil {
+		return fmt.Errorf("back-up voor het bijwerken: %w", err)
+	}
+	if err := o.migreer(ctx, v); err != nil {
+		// Anders vult een app die steeds opnieuw start de schijf.
+		return errors.Join(err, os.Remove(naam))
+	}
+	slog.Info("leerdata: database bijgewerkt", "van", v, "naar", len(stappen))
+	return nil
+}
+
+// migreer doet alle stappen vanaf versie v in één transactie.
+func (o *Opslag) migreer(ctx context.Context, v int) error {
 	return o.transactie(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", versie))
+		for _, stap := range stappen[v:] {
+			if _, err := tx.ExecContext(ctx, stap); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(stappen)))
 		return err
 	})
 }
@@ -330,6 +392,11 @@ func (o *Opslag) wislijst() string {
 }
 
 func (o *Opslag) backups() string { return filepath.Join(filepath.Dir(o.pad), "backup") }
+
+// backupPad is het pad van een back-up; naam begint met de dag.
+func (o *Opslag) backupPad(naam string) string {
+	return filepath.Join(o.backups(), o.stam()+"-"+naam+".db")
+}
 
 // stam is de naam van de database zonder uitgang, voor de namen van back-ups.
 func (o *Opslag) stam() string {

@@ -35,14 +35,16 @@ type Onderwerp struct {
 type Onderdeel struct {
 	ID, Titel   string
 	Bekend      int
-	Geoefend    bool // er is een antwoord of "gezien"
+	Geoefend    bool // er is een antwoord, "gezien" of een flashcard
+	Kaarten     int  // aantal flashcards
+	Gekend      int  // goed gekende flashcards
 	Onderwerpen []Onderwerp
 }
 
 // Van geeft de stand van elk onderdeel van t.
-func Van(t *toets.Toets, antwoorden []leerdata.Antwoord) []Onderdeel {
+func Van(t *toets.Toets, g *leerdata.Gegevens) []Onderdeel {
 	per := map[string][]leerdata.Antwoord{}
-	for _, a := range antwoorden {
+	for _, a := range g.Antwoorden {
 		per[a.Vraag] = append(per[a.Vraag], a)
 	}
 	var uit []Onderdeel
@@ -59,9 +61,30 @@ func Van(t *toets.Toets, antwoorden []leerdata.Antwoord) []Onderdeel {
 			}
 			d.Onderwerpen = append(d.Onderwerpen, w)
 		}
+		d.kaarten(t, o.Sleutel, g.Kaarten)
 		uit = append(uit, d)
 	}
+	// Een begrip hoeft niet bij een onderdeel te horen.
+	los := Onderdeel{ID: "los:" + t.ID, Titel: "Overige flashcards"}
+	if los.kaarten(t, "", g.Kaarten); los.Kaarten > 0 {
+		uit = append(uit, los)
+	}
 	return uit
+}
+
+// kaarten telt de flashcards van het onderdeel met deze sleutel.
+func (d *Onderdeel) kaarten(t *toets.Toets, sleutel string, stand map[string]leerdata.Kaart) {
+	for _, b := range t.Begrippen {
+		if b.Onderdeel != sleutel {
+			continue
+		}
+		d.Kaarten++
+		k, ok := stand[b.ID]
+		d.Geoefend = d.Geoefend || ok
+		if k.Bakje >= leerdata.BakjeGekend {
+			d.Gekend++
+		}
+	}
 }
 
 // stand telt de laatste dag met een score: het gemiddelde over alle
