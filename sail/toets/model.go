@@ -34,6 +34,7 @@ type Toets struct {
 	Script                                     string
 	Volgorde                                   int
 	Bronnen                                    map[string]string
+	Tekens                                     []string // knoppen bij een invulvraag, zoals é
 	Onderdelen                                 []*Onderdeel
 	Begrippen                                  []*Begrip
 }

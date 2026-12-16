@@ -50,18 +50,30 @@ func (b *pagina) tekst(id, label, markdown, plat string, toon string) {
 	} else {
 		x.Type, x.Props = typeEntry, halyard.Props{"text": plat}
 	}
-	if toon != "" && b.caps.Has(vocab.TypeToneV1) {
+	switch {
+	case toon == "":
+	case b.caps.Has(vocab.TypeSurfaceV1):
+		// Een gekleurd vlak om de feedback, zoals in de statische versie. De
+		// ✔ of ✘ in de titel zegt de uitslag zonder kleur.
+		x.Decor = []halyard.Decoration{{Name: vocab.TypeSurfaceV1,
+			Props: halyard.Props{"variant": "well", "tone": toon, "inset": "lg"}}}
+	case b.caps.Has(vocab.TypeToneV1):
+		// De client tekent het icoon van de toon; een ✔ of ✘ in de titel
+		// zou dubbel zijn. De titel zegt de uitslag nog in woorden.
 		x.Decor = []halyard.Decoration{{Name: vocab.TypeToneV1, Props: halyard.Props{"tone": toon}}}
+		x.Label = strings.TrimPrefix(strings.TrimPrefix(label, "✔ "), "✘ ")
 	}
 	b.blok(x)
 }
 
-// veld voegt een invoervak toe.
-func (b *pagina) veld(id, label string, props halyard.Props, toon string) {
+// veld voegt een invoervak toe, met extra decoraties zoals een oordeel per
+// keuze.
+func (b *pagina) veld(id, label string, props halyard.Props, toon string, extra ...halyard.Decoration) {
 	x := halyard.Block{ID: id, Type: typeInput, Label: label, Props: props}
 	if toon != "" && b.caps.Has(vocab.TypeToneV1) {
 		x.Decor = []halyard.Decoration{{Name: vocab.TypeToneV1, Props: halyard.Props{"tone": toon}}}
 	}
+	x.Decor = append(x.Decor, extra...)
 	b.blok(x)
 }
 
@@ -82,6 +94,17 @@ func blokScope(id string) halyard.Scope {
 
 func open(id, label, naar, gewicht string) halyard.Action {
 	return halyard.Action{ID: id, Kind: halyard.KindOpen, Label: label, To: naar, Weight: gewicht, Scope: paginaScope()}
+}
+
+// terug gaat terug naar pagina naar, en haalt de schermen daarboven weg.
+// Zo komt "terug" in de client niet opnieuw in een gestopte toets. Een
+// client zonder nav@1 krijgt de terugval van core 10.1: een gewone open.
+func (b *pagina) terug(id, label, naar, gewicht string) {
+	a := open(id, label, naar, gewicht)
+	if b.caps.Has(halyard.NavCap) {
+		a.Kind, a.To, a.Until = halyard.KindDismiss, "", naar
+	}
+	b.actie(a)
 }
 
 func submit(id, label, gewicht string) halyard.Action {

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +23,8 @@ import (
 	"github.com/vloothuis-lieuwes/halyard/go/server"
 
 	"github.com/vloothuis/alexander-school/sail/bron"
+	"github.com/vloothuis/alexander-school/sail/leerdata"
+	"github.com/vloothuis/alexander-school/sail/leerling"
 	"github.com/vloothuis/alexander-school/sail/paginas"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/sommen"
@@ -34,10 +37,19 @@ const Prefix = uihost.HalyardPath
 // Verversen is hoe lang de toetsen uit rela in de cache blijven.
 const Verversen = time.Minute
 
+// Opties zijn de instellingen van de UI.
+type Opties struct {
+	// Leerdata is gezet met login: dan controleert rela een token per
+	// verzoek, en hoort elke sessie bij één leerling.
+	Leerdata *leerdata.Opslag
+	// Bewijs is de waarde op voordeur.BewijsPad; leeg: geen.
+	Bewijs string
+}
+
 // Builder geeft de uihost.Builder van de UI.
-func Builder() uihost.Builder {
+func Builder(o Opties) uihost.Builder {
 	return func(h uihost.Host) uihost.UI {
-		u, err := New(h)
+		u, err := New(h, o)
 		if err != nil {
 			panic(err)
 		}
@@ -52,13 +64,18 @@ type UI struct {
 }
 
 // New bouwt de UI.
-func New(h uihost.Host) (*UI, error) {
+func New(h uihost.Host, o Opties) (*UI, error) {
 	if h.API == nil || h.Files == nil {
 		return nil, errors.New("ui.New: Host.API en Host.Files zijn nodig")
 	}
 	c := &cache{lezer: bron.Lezer{RT: h.API}, files: h.Files, sommen: sommen.Nieuw()}
 	opslag := sessie.NieuweOpslag()
-	p := &paginas.Provider{Catalogus: c.haal, Opslag: opslag, Sommen: c.sommen}
+	if o.Leerdata != nil {
+		// Met login heeft elke leerling een eigen grens, dus het totaal mag
+		// hoger: genoeg voor ruim veertig leerlingen op hun maximum.
+		opslag.MaxBytes = 256 << 20
+	}
+	p := &paginas.Provider{Catalogus: c.haal, Opslag: opslag, Sommen: c.sommen, Leerdata: o.Leerdata}
 	labels := vocab.English
 	labels.Front, labels.Back = "Voorkant", "Achterkant"
 	binding, err := server.Handler(p, server.Options{Catalog: vocab.Catalog, Logger: slog.Default(), MaxBody: 256 << 10,
@@ -73,11 +90,17 @@ func New(h uihost.Host) (*UI, error) {
 			f.vast(w, r)
 		case strings.HasPrefix(r.URL.Path, "/sessie/"):
 			f.som(w, r)
+		case r.URL.Path == paginas.PadExport && o.Leerdata != nil:
+			download(w, r, p.Export)
 		default:
 			binding.ServeHTTP(w, r)
 		}
 	})
-	return &UI{api: kopjes(http.StripPrefix(Prefix, inner)), root: webRoot()}, nil
+	w := wie{zet: alsNiemand}
+	if o.Leerdata != nil {
+		w = wie{zet: ikVan(h.API), limiet: nieuweLimiet()}
+	}
+	return &UI{api: kopjes(w.voor(http.StripPrefix(Prefix, inner))), root: webRoot(o)}, nil
 }
 
 // Mount registreert niets op de buitenste mux: alles staat onder /api/ of /.
@@ -202,6 +225,10 @@ func (c *cache) laadSommen(ctx context.Context, cat *toets.Catalogus) {
 			t.Script = ""
 			continue
 		}
+		for _, m := range c.sommen.Meldingen(t.Script) {
+			cat.Waarschuwingen = append(cat.Waarschuwingen, fmt.Sprintf("toets %s: %s", t.ID, m))
+		}
+		bekend := c.sommen.Namen(t.Script)
 		fout := c.sommen.Controleer(t.Script)
 		for naam, err := range fout {
 			cat.Waarschuwingen = append(cat.Waarschuwingen, fmt.Sprintf("toets %s, som %s: %v", t.ID, naam, err))
@@ -211,6 +238,10 @@ func (c *cache) laadSommen(ctx context.Context, cat *toets.Catalogus) {
 			for _, varianten := range o.Onderwerpen {
 				var goed []*toets.Vraag
 				for _, q := range varianten {
+					if q.Soort == toets.Som && !slices.Contains(bekend, q.Generator) {
+						cat.Waarschuwingen = append(cat.Waarschuwingen, fmt.Sprintf("vraag %s: som %q staat niet in het sommen-script", q.ID, q.Generator))
+						continue
+					}
 					if q.Soort != toets.Som || fout[q.Generator] == nil {
 						goed = append(goed, q)
 					}
@@ -238,6 +269,24 @@ func leesBestand(ctx context.Context, files uihost.ProjectFiles, naam string, ma
 		return nil, fmt.Errorf("%s is groter dan %d bytes", naam, max)
 	}
 	return b, nil
+}
+
+// download serveert "Mijn gegevens" als bestand.
+func download(w http.ResponseWriter, r *http.Request, maak func(context.Context) ([]byte, error)) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "alleen GET", http.StatusMethodNotAllowed)
+		return
+	}
+	b, err := maak(r.Context())
+	if err != nil {
+		slog.Error("download mislukt", "fout", err)
+		http.Error(w, "Downloaden is niet gelukt. Probeer het opnieuw.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="mijn-gegevens.json"`)
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(b)
 }
 
 // figuren serveert de SVG's.
@@ -283,7 +332,12 @@ func (f *figuren) som(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s := f.opslag.Haal(m[1])
+	l, err := leerling.Uit(r.Context())
+	if err != nil {
+		http.Error(w, "figuur niet leesbaar", http.StatusInternalServerError)
+		return
+	}
+	s := f.opslag.Haal(m[1], l.ID)
 	if s == nil {
 		http.NotFound(w, r)
 		return

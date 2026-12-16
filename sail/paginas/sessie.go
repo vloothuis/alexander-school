@@ -9,13 +9,14 @@ import (
 	halyard "github.com/vloothuis-lieuwes/halyard/go"
 	"github.com/vloothuis-lieuwes/halyard/go/domain/manifest"
 
+	"github.com/vloothuis/alexander-school/sail/leerdata"
 	"github.com/vloothuis/alexander-school/sail/sessie"
 	"github.com/vloothuis/alexander-school/sail/toets"
 )
 
 // sessiePagina bouwt de pagina van een sessie. Aanroepen met s.Mu.
 func sessiePagina(s *sessie.Sessie, t *toets.Toets, path string, caps manifest.Caps) *halyard.Page {
-	b := nieuw(caps, path, t.Titel, strconv.Itoa(s.Versie+1))
+	b := nieuw(caps, path, t.Titel, strconv.Itoa(s.Positie()))
 	switch s.Modus {
 	case sessie.ModusOefen:
 		oefenPagina(b, s, t)
@@ -24,23 +25,45 @@ func sessiePagina(s *sessie.Sessie, t *toets.Toets, path string, caps manifest.C
 	default:
 		toetsPagina(b, s, t)
 	}
+	nietBewaard(b, s)
 	if len(s.Meldingen) > 0 {
 		b.tekst("meldingen", "Niet alle vragen werken", md(strings.Join(s.Meldingen, "; ")),
 			"Deze vragen konden niet gemaakt worden: "+strings.Join(s.Meldingen, "; "), "warning")
 	}
-	b.actie(open("stop", "Stoppen", "/toets/"+t.ID, ""))
+	if s.Modus == sessie.ModusToets {
+		info(b, s, t)
+	}
+	b.terug("stop", "Stoppen", "/toets/"+t.ID, "")
 	return b.p
 }
 
+// info zegt onderaan hoe een leerling een probleem meldt. De link zelf staat
+// nooit in de tekst: daarvoor is de actie "Kopieer". Alleen de webclient
+// kopieert een link; een andere client kopieert de titel en de code. Een client zonder
+// die actie krijgt alleen de toetscode.
 func info(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	link := deelLink(s, t)
-	b.tekst("info", fmt.Sprintf("Toetscode %d", s.Code),
-		"Probleem met een vraag? Geef je docent deze link. Wie hem opent, kan precies dezelfde toets starten:  \n`"+link+"`",
-		"Probleem met een vraag? Geef je docent deze link: "+link, "")
+	code := strconv.FormatUint(uint64(s.Code), 10)
+	tekst := "Geef je docent de toetscode: " + code + "."
+	kopieer := b.caps.Has(vocab.TypeCopyV1)
+	switch {
+	case kopieer:
+		tekst = "Stuur deze toets naar je docent. De toetscode is " + code + "."
+	case strings.Contains(link, "&"):
+		// De code geeft alleen met dezelfde keuzes dezelfde toets. De link
+		// vult die keuzes in, de code niet.
+		tekst += " Vertel ook welke onderdelen en welk aantal vragen je koos."
+	}
+	b.tekst("info", "Probleem met een vraag?", tekst, tekst, "")
+	if kopieer {
+		if a, ok := vocab.Copy("kopieer", "Kopieer", vocab.CopyV1{Text: t.Titel + ", toetscode " + code, Path: link}); ok {
+			a.Scope = blokScope("info")
+			b.actie(a)
+		}
+	}
 }
 
 func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
-	info(b, s, t)
 	if s.Nagekeken {
 		uitslag(b, s, t)
 	}
@@ -54,10 +77,11 @@ func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			}
 			nr = i + 1
 			sleutel := "q" + strconv.Itoa(nr)
+			eerste := len(b.p.Blocks)
+			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID, tekens: t.Tekens}, t.BronTekst)
 			if start == "" {
-				start = sleutel
+				start = b.p.Blocks[eerste].ID
 			}
-			b.vraag(v, vraagOpties{sleutel: sleutel, nr: nr, sid: s.ID}, t.BronTekst)
 			eind = b.p.Blocks[len(b.p.Blocks)-1].ID
 		}
 		b.ouder = ""
@@ -76,7 +100,7 @@ func toetsPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			break
 		}
 	}
-	b.actie(open("nieuw", "Nieuwe toets", "/toets/"+t.ID, "main"))
+	b.terug("nieuw", "Nieuwe toets", "/toets/"+t.ID, "main")
 }
 
 // nakijkVraag waarschuwt voor vragen zonder antwoord.
@@ -167,7 +191,7 @@ func oefenPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	}
 	b.tekst("voortgang", "Voortgang", tel, strings.ReplaceAll(tel, "**", ""), "")
 	sleutel := "q" + strconv.Itoa(o.I+1)
-	b.vraag(v, vraagOpties{sleutel: sleutel, nr: o.I + 1, sid: s.ID}, t.BronTekst)
+	b.vraag(v, vraagOpties{sleutel: sleutel, nr: o.I + 1, sid: s.ID, tekens: t.Tekens}, t.BronTekst)
 	if v.Klaar {
 		if v.Score < 1 && v.Item.Herhaal < 2 {
 			b.tekst("terug", "Herhaling", "*Deze vraag komt later in deze ronde nog een keer terug.*", "Deze vraag komt later in deze ronde nog een keer terug.", "")
@@ -176,15 +200,29 @@ func oefenPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	}
 }
 
+// kaartID is het blok-id van de kaart van nu. Elke beurt heeft een eigen id:
+// zie sessie.Kaarten.
+func kaartID(k *sessie.Kaarten) string { return "kaart-" + strconv.Itoa(k.Beurt) }
+
+// kaartRegel legt uit wanneer een kaart goed gekend is (leerdata.Kaart.Na).
+var kaartRegel = fmt.Sprintf("Een kaart is goed gekend als je hem op %d dagen meteen wist. "+
+	"Na \"Nog niet\" begin je opnieuw, en telt pas een volgende dag weer.", leerdata.BakjeGekend)
+
 func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 	k := s.Kaart
-	b.tekst("stand", "Voortgang", fmt.Sprintf("Nog %d kaarten in deze ronde · %d van %d begrippen goed gekend", len(k.Stapel), k.Gekend(), len(k.Alle)),
-		fmt.Sprintf("Nog %d kaarten in deze ronde, %d van %d begrippen goed gekend.", len(k.Stapel), k.Gekend(), len(k.Alle)), "")
+	id := kaartID(k)
+	stand := fmt.Sprintf("Nog %d kaarten in deze ronde · %d van %d begrippen goed gekend", len(k.Stapel), k.Gekend(), len(k.Alle))
+	plat := fmt.Sprintf("Nog %d kaarten in deze ronde, %d van %d begrippen goed gekend.", len(k.Stapel), k.Gekend(), len(k.Alle))
+	// Alleen aan het begin en het eind: bij elke kaart staat het in de weg.
+	if k.Bewaart && (k.Gedaan == 0 || len(k.Stapel) == 0) {
+		stand, plat = stand+"\n\n"+kaartRegel, plat+" "+kaartRegel
+	}
+	b.tekst("stand", "Voortgang", stand, plat, "")
 	switch {
 	case len(k.Alle) == 0:
-		b.tekst("kaart", "Geen kaarten", "Voor deze onderdelen zijn nog geen flashcards.", "Voor deze onderdelen zijn nog geen flashcards.", "")
+		b.tekst(id, "Geen kaarten", "Voor deze onderdelen zijn nog geen flashcards.", "Voor deze onderdelen zijn nog geen flashcards.", "")
 	case len(k.Stapel) == 0:
-		b.tekst("kaart", "Ronde klaar!", fmt.Sprintf("Je hebt %d kaarten bekeken.", k.Gedaan), fmt.Sprintf("Ronde klaar! Je hebt %d kaarten bekeken.", k.Gedaan), "success")
+		b.tekst(id, "Ronde klaar!", fmt.Sprintf("Je hebt %d kaarten bekeken.", k.Gedaan), fmt.Sprintf("Ronde klaar! Je hebt %d kaarten bekeken.", k.Gedaan), "success")
 		b.actie(submit("ronde", "Nog een ronde", "main"))
 	default:
 		bg := k.Alle[k.Stapel[0]]
@@ -204,11 +242,11 @@ func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			if bg.Figuur != "" {
 				props["image"], props["alt"] = "/figuren/"+bg.Figuur+".svg", "Figuur bij "+bg.Term
 			}
-			b.blok(halyard.Block{ID: "kaart", Type: vocab.TypeFlashcardV1, Label: label, Props: props, Class: "kaart"})
+			b.blok(halyard.Block{ID: id, Type: vocab.TypeFlashcardV1, Label: label, Props: props, Class: "kaart"})
 		} else {
 			// Zonder flashcard: de voorkant en de achterkant als tekst. De
 			// knoppen staan bij de voorkant, dus die krijgt de class.
-			b.tekst("kaart", label, "**"+md(voor)+"**\n\n"+md(vraag), voor, "")
+			b.tekst(id, label, "**"+md(voor)+"**\n\n"+md(vraag), voor, "")
 			b.p.Blocks[len(b.p.Blocks)-1].Class = "kaart"
 			b.tekst("achter", "Achterkant", achterMd, achter, "")
 		}
@@ -216,7 +254,7 @@ func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 			b.p.Classes = map[string]halyard.Class{}
 		}
 		b.p.Classes["kaart"] = halyard.Class{Actions: []string{"niet", "wist"}}
-		scope := blokScope("kaart")
+		scope := blokScope(id)
 		b.actie(halyard.Action{ID: "niet", Kind: halyard.KindSubmit, Label: "✘ Nog niet", Scope: scope, Key: "n"})
 		b.actie(halyard.Action{ID: "wist", Kind: halyard.KindSubmit, Label: "✔ Wist ik", Weight: "main", Scope: scope, Key: "w"})
 	}
@@ -225,6 +263,9 @@ func kaartPagina(b *pagina, s *sessie.Sessie, t *toets.Toets) {
 		label = "Gewoon: eerst het begrip"
 	}
 	b.actie(submit("andersom", label, ""))
-	b.actie(halyard.Action{ID: "wis", Kind: halyard.KindSubmit, Label: "Wis voortgang", Scope: paginaScope(),
-		Confirm: "Alle voortgang van de flashcards wissen?"})
+	// Met login is er één plek die wist: "Mijn gegevens".
+	if !k.Bewaart {
+		b.actie(halyard.Action{ID: "wis", Kind: halyard.KindSubmit, Label: "Wis voortgang", Scope: paginaScope(),
+			Confirm: "Alle voortgang van de flashcards wissen?"})
+	}
 }

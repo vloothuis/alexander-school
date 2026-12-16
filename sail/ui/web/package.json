@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:debug": "vite build --mode debug",
+    "test": "node --test src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@sourcehaven/halyard": "github:vloothuis-lieuwes/halyard#2c8121cddd01ee53f22ae153e06fa9f4a31aae9c",
-    "@sourcehaven/halyard-components": "github:vloothuis-lieuwes/halyard-components#b07398b508a9e65a14d5b6f62902170a84439485",
+    "@sourcehaven/halyard": "github:vloothuis-lieuwes/halyard#d1c914082548821a4d50581731a5c17d11714401",
+    "@sourcehaven/halyard-components": "github:vloothuis-lieuwes/halyard-components#174036ef5545d57602364b8fe9523b7cd021d4b9",
     "lit": "^3.3.3"
   },
   "devDependencies": {
@@ -19,7 +21,7 @@
     "vite": "^8.3.8"
   },
   "allowScripts": {
-    "github:vloothuis-lieuwes/halyard#2c8121cddd01ee53f22ae153e06fa9f4a31aae9c": true,
-    "github:vloothuis-lieuwes/halyard-components#b07398b508a9e65a14d5b6f62902170a84439485": true
+    "github:vloothuis-lieuwes/halyard#d1c914082548821a4d50581731a5c17d11714401": true,
+    "github:vloothuis-lieuwes/halyard-components#174036ef5545d57602364b8fe9523b7cd021d4b9": true
   }
 }

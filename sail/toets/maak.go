@@ -277,9 +277,16 @@ func (m *Maker) som(q *Vraag, in Instantie) (Instantie, error) {
 
 // Item is een vraag in een sessie, met het onderdeel waar hij bij hoort.
 type Item struct {
-	Q       Instantie
-	Sectie  string // sleutel van het onderdeel
-	Herhaal int    // oefenen: hoe vaak de vraag al terugkwam
+	Q      Instantie
+	Sectie string // sleutel van het onderdeel
+	// VraagID en OnderdeelID zijn de id's in rela. Ze blijven gelijk als een
+	// vraag van plaats of tekst verandert.
+	VraagID, OnderdeelID string
+	Herhaal              int // oefenen: hoe vaak de vraag al terugkwam
+}
+
+func (o *Onderdeel) item(q *Vraag, in Instantie) Item {
+	return Item{Q: in, Sectie: o.Sleutel, VraagID: q.ID, OnderdeelID: o.ID}
 }
 
 func (m *Maker) onderdelen(delen []string) []*Onderdeel {
@@ -311,7 +318,7 @@ func (m *Maker) StelSamen(code uint32, delen []string, max int) ([]Item, []error
 				fouten = append(fouten, fmt.Errorf("%s: %w", q.ID, err))
 				continue
 			}
-			lijst = append(lijst, Item{Q: in, Sectie: o.Sleutel})
+			lijst = append(lijst, o.item(q, in))
 		}
 	}
 	return lijst, fouten
@@ -335,7 +342,7 @@ func (m *Maker) Oefenlijst(code uint32, delen []string, max int) ([]Item, []erro
 					continue
 				}
 				if q.Soort == Label {
-					deel = append(deel, Item{Q: m.plaat(q), Sectie: o.Sleutel})
+					deel = append(deel, o.item(q, m.plaat(q)))
 					continue
 				}
 				in, err := m.maak(q)
@@ -344,7 +351,7 @@ func (m *Maker) Oefenlijst(code uint32, delen []string, max int) ([]Item, []erro
 					continue
 				}
 				in.Tijdlijn = q.Soort == Volgorde
-				deel = append(deel, Item{Q: in, Sectie: o.Sleutel})
+				deel = append(deel, o.item(q, in))
 			}
 		}
 		lijst = append(lijst, nakijken.Schud(m.r, deel)...)

@@ -34,9 +34,9 @@ func TestWiskunde(t *testing.T) {
 }
 
 const proef = `Toets.start({ secties: [{ id: "a", onderwerpen: [
-  { type: "som", maak: h => ({ v: "Hoeveel is " + h.getal(1, 9) + "?", vakjes: [{ juist: 3 }] }) },
-  { type: "som", maak: h => { for (;;) {} } },
-  { varianten: [ { type: "mc", v: "x" }, { type: "som", maak: h => ({ v: typeof Date + " " + typeof require, vakjes: [{ juist: "x" }] }) } ] }
+  { type: "som", sleutel: "a.1", maak: h => ({ v: "Hoeveel is " + h.getal(1, 9) + "?", vakjes: [{ juist: 3 }] }) },
+  { type: "som", sleutel: "a.2", maak: h => { for (;;) {} } },
+  { varianten: [ { type: "mc", v: "x" }, { type: "som", sleutel: "a.3.2", maak: h => ({ v: typeof Date + " " + typeof require, vakjes: [{ juist: "x" }] }) } ] }
 ] }] });`
 
 func TestGrenzen(t *testing.T) {
@@ -68,7 +68,7 @@ func TestGrenzen(t *testing.T) {
 func TestGeenDateOfRequire(t *testing.T) {
 	s := Nieuw()
 	if err := s.Laad("p", `Toets.start({ secties: [{ id: "a", onderwerpen: [
-  { type: "som", maak: h => ({ v: typeof Date + " " + typeof require + " " + typeof process, vakjes: [{ juist: 1 }] }) }] }] });`); err != nil {
+  { type: "som", sleutel: "a.1", maak: h => ({ v: typeof Date + " " + typeof require + " " + typeof process, vakjes: [{ juist: 1 }] }) }] }] });`); err != nil {
 		t.Fatal(err)
 	}
 	r, err := s.Maak("p", "a.1", nakijken.NieuwToeval(1), false)
@@ -77,5 +77,30 @@ func TestGeenDateOfRequire(t *testing.T) {
 	}
 	if r.V != "undefined undefined undefined" {
 		t.Errorf("globals: %q", r.V)
+	}
+}
+
+// Een som ertussen verandert de andere niet. Een som zonder sleutel, of met
+// een dubbele, doet niet mee en geeft een melding.
+func TestSleutels(t *testing.T) {
+	som := func(kop, v string) string {
+		return `{ type: "som", ` + kop + `maak: h => ({ v: "` + v + `", vakjes: [{ juist: 1 }] }) },`
+	}
+	laad := func(sommen string) *Sommen {
+		s := Nieuw()
+		if err := s.Laad("p", `Toets.start({ secties: [{ id: "a", onderwerpen: [`+sommen+`] }] });`); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for _, s := range []*Sommen{laad(som(`sleutel: "x", `, "oud")), laad(som(`sleutel: "y", `, "nieuw") + som(`sleutel: "x", `, "oud"))} {
+		r, err := s.Maak("p", "x", nakijken.NieuwToeval(1), false)
+		if err != nil || r.V != "oud" || len(s.Meldingen("p")) != 0 {
+			t.Fatalf("%+v, %v, %v", r, err, s.Meldingen("p"))
+		}
+	}
+	s := laad(som("", "geen") + som(`sleutel: "x", `, "een") + som(`sleutel: "x", `, "twee") + som(`sleutel: "z", `, "goed"))
+	if n := s.Namen("p"); len(n) != 1 || n[0] != "z" || len(s.Meldingen("p")) != 2 {
+		t.Fatalf("namen %v, meldingen %v", n, s.Meldingen("p"))
 	}
 }

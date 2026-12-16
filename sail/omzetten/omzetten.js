@@ -3,14 +3,16 @@
 /*
  * Zet de toetsen van de statische versie om naar het rela-project in toetsen/.
  * Gebruik (vanuit de hoofdmap van de repo):
- *   node sail/omzetten/omzetten.js
+ *   node sail/omzetten/omzetten.js [doelmap]
+ *
+ * Een toets die al in de doelmap staat, slaat het script over. Vanaf dan is rela de
+ * bron: de id's liggen vast, en een wijziging van een docent blijft staan.
  *
  * Het script laadt elk vragenbestand met een nagebootste Toets-engine, en schrijft:
  *  - entiteiten en relaties naar toetsen/entities en toetsen/relations;
  *  - figuren als SVG naar toetsen/custom/figuren;
  *  - voor toetsen met sommen: het sommen-script naar toetsen/custom/sommen.
- * Bestaande bestanden van een eerdere omzetting worden overschreven. Het script
- * wist geen entiteiten die een docent zelf heeft toegevoegd.
+ * Gaat er iets fout, dan schrijft het script niets van die toets.
  */
 const fs = require("fs");
 const path = require("path");
@@ -18,7 +20,7 @@ const vm = require("vm");
 const crypto = require("crypto");
 
 const ROOT = path.resolve(__dirname, "../..");
-const UIT = path.join(ROOT, "toetsen");
+const UIT = path.resolve(process.argv[2] || path.join(ROOT, "toetsen"));
 
 // Welke toetsen, met een korte naam en de periode.
 const TOETSEN = [
@@ -60,10 +62,23 @@ function laad(map) {
   return { def, figuren, bronnen };
 }
 
-// Vaste ids, zodat een tweede omzetting dezelfde bestanden overschrijft.
-function id(prefix, ...delen) {
-  const h = crypto.createHash("sha256").update(delen.join("\u0000")).digest();
-  return prefix + BigInt("0x" + h.subarray(0, 8).toString("hex")).toString(36).slice(0, 6).toUpperCase();
+// Het id van een toets volgt uit zijn naam. Zo ziet het script dat de toets er al is.
+function toetsId(naam) {
+  const h = crypto.createHash("sha256").update(naam).digest();
+  return "TS-" + BigInt("0x" + h.subarray(0, 8).toString("hex")).toString(36).slice(0, 6).toUpperCase();
+}
+
+// Een nieuw id, zoals rela het maakt: het prefix en zes willekeurige tekens. Het zegt
+// niets over de plaats van een vraag, want die kan veranderen.
+const uitgegeven = new Set();
+function nieuwId(prefix, map) {
+  for (;;) {
+    let eid = prefix;
+    for (let i = 0; i < 6; i++) eid += crypto.randomInt(36).toString(36).toUpperCase();
+    if (uitgegeven.has(eid) || fs.existsSync(path.join(UIT, `entities/${map}/${eid}.md`))) continue;
+    uitgegeven.add(eid);
+    return eid;
+  }
 }
 
 // YAML die rela leest: elke tekst als JSON-string (geldige YAML).
@@ -84,10 +99,14 @@ function yaml(obj, inspring = "") {
   return s;
 }
 
-function schrijf(rel, inhoud) {
-  const p = path.join(UIT, rel);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, inhoud);
+// De bestanden van een toets gaan pas naar de schijf als de hele toets goed is.
+let klaar = new Map();
+function schrijf(rel, inhoud) { klaar.set(path.join(UIT, rel), inhoud); }
+function bewaar() {
+  for (const [p, inhoud] of klaar) {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, inhoud);
+  }
 }
 
 function entiteit(type, map, eid, props) {
@@ -130,15 +149,23 @@ function vraagProps(q, t, waar, fig) {
         labels: Object.entries(q.labels).map(([n, naam]) => ({ nummer: Number(n), naam, uitleg: q.uitleg && q.uitleg[naam.replace(/^(de|het) /, "")] })) });
       delete p.uitleg;
       break;
-    case "som": p.generator = waar; break;
+    case "som":
+      if (!q.sleutel) throw new Error(`${waar}: geef de som een sleutel`);
+      p.generator = q.sleutel;
+      break;
     default: throw new Error(`${waar}: onbekend type ${q.type}`);
   }
   return p;
 }
 
 function zetOm(t, volgorde) {
+  const tid = toetsId(t.naam);
+  if (fs.existsSync(path.join(UIT, `entities/toetsen/${tid}.md`))) {
+    console.log(`${t.naam}: staat al in rela, overgeslagen`);
+    return;
+  }
+  klaar = new Map();
   const { def, figuren, bronnen } = laad(t.map);
-  const toetsId = id("TS-", t.naam);
   const gebruikt = new Set();
   const fig = naam => {
     if (!figuren[naam]) throw new Error(`${t.naam}: figuur ${naam} bestaat niet`);
@@ -146,47 +173,51 @@ function zetOm(t, volgorde) {
     if (!gebruikt.has(bestand)) { svgBestand(bestand, figuren[naam]()); gebruikt.add(bestand); }
     return bestand;
   };
-  let sommen = 0;
+  const sommen = new Set();
   const heeftSommen = def.secties.some(s => s.onderwerpen.some(o => (o.varianten || [o]).some(q => q.type === "som")));
-  entiteit("toets", "toetsen", toetsId, {
+  entiteit("toets", "toetsen", tid, {
     titel: def.titel, ondertitel: def.ondertitel, periode: t.periode, vak: t.vak, kleur: def.kleur, spelling: def.spelling, volgorde,
-    script: heeftSommen ? t.naam : undefined,
+    script: heeftSommen ? t.naam : undefined, tekens: def.tekens ? def.tekens.join(" ") : undefined,
     bronnen: Object.entries(def.bronnen || {}).map(([sleutel, tekst]) => ({ sleutel, tekst }))
   });
   const onderdelen = {};
   def.secties.forEach((s, si) => {
-    const oid = id("OD-", t.naam, s.id);
+    const oid = nieuwId("OD-", "onderdelen");
     onderdelen[s.id] = oid;
     entiteit("onderdeel", "onderdelen", oid, { titel: s.titel, sleutel: s.id, volgorde: si + 1 });
-    relatie(oid, "in_toets", toetsId);
+    relatie(oid, "in_toets", tid);
     s.onderwerpen.forEach((o, oi) => {
       const varianten = o.varianten || [o];
       varianten.forEach((q, vi) => {
-        const sleutel = o.varianten ? `${s.id}.${oi + 1}.${vi + 1}` : `${s.id}.${oi + 1}`;
-        if (q.type === "som") sommen++;
-        const props = vraagProps(q, t, sleutel, fig);
+        const waar = o.varianten ? `${t.naam} ${s.id}.${oi + 1}.${vi + 1}` : `${t.naam} ${s.id}.${oi + 1}`;
+        const props = vraagProps(q, t, waar, fig);
+        if (q.type === "som") {
+          if (sommen.has(q.sleutel)) throw new Error(`${waar}: sleutel ${q.sleutel} bestaat al`);
+          sommen.add(q.sleutel);
+        }
         props.onderwerp = o.varianten ? `${s.id}-${oi + 1}` : undefined;
         props.volgorde = (oi + 1) * 10 + vi;
-        const vid = id("VR-", t.naam, sleutel);
+        const vid = nieuwId("VR-", "vragen");
         entiteit("vraag", "vragen", vid, props);
         relatie(vid, "in_onderdeel", oid);
       });
     });
   });
   (def.begrippen || []).forEach((b, bi) => {
-    const bid = id("BG-", t.naam, String(bi), b.term);
+    const bid = nieuwId("BG-", "begrippen");
     let figuur;
     if (b.svg) { figuur = `${t.naam}-begrip-${bi + 1}`; svgBestand(figuur, b.svg); }
     entiteit("begrip", "begrippen", bid, { term: b.term, uitleg: b.uitleg, bron: b.bron, figuur, volgorde: bi + 1 });
-    relatie(bid, "begrip_van", toetsId);
+    relatie(bid, "begrip_van", tid);
     if (b.sectie && onderdelen[b.sectie]) relatie(bid, "bij_onderdeel", onderdelen[b.sectie]);
   });
-  if (sommen) {
+  if (sommen.size) {
     // Het sommen-script: de oorspronkelijke bestanden. De server leest er alleen de
-    // sommen uit (Toets.start registreert ze onder dezelfde sleutels als hierboven).
+    // sommen uit (Toets.start registreert ze onder hun sleutel).
     schrijf(`custom/sommen/${t.naam}.js`, `/* Omgezet uit ${t.map}. Alleen de sommen (type "som") worden gebruikt;\n   de andere vragen staan in rela. */\n` + bronnen.join("\n;\n"));
   }
-  console.log(`${t.naam}: ${def.secties.length} onderdelen, ${(def.begrippen || []).length} begrippen, ${sommen} sommen`);
+  bewaar();
+  console.log(`${t.naam}: ${def.secties.length} onderdelen, ${(def.begrippen || []).length} begrippen, ${sommen.size} sommen`);
 }
 
 TOETSEN.forEach((t, i) => zetOm(t, i + 1));

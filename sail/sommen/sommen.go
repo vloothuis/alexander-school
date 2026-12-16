@@ -2,8 +2,8 @@
 //
 // Een sommen-script is het vragenbestand van de statische versie, met de
 // hulpfuncties ervoor. Het roept Toets.start aan; dit pakket registreert
-// daarbij elke vraag van type "som" onder een sleutel: "<onderdeel>.<n>" of
-// "<onderdeel>.<n>.<variant>", zoals het omzetscript ze noemt.
+// daarbij elke vraag van type "som" onder zijn eigen sleutel. De plaats van
+// een som telt niet, dus een som ertussen verandert de andere niet.
 //
 // Een script heeft geen toegang tot bestanden, netwerk of tijd. Math.random
 // en de hulpfuncties h.getal, h.kies en h.schud gebruiken de
@@ -32,7 +32,8 @@ const Gelijktijdig = 4
 
 // prelude bootst de engine na. Toets.start registreert de sommen.
 const prelude = `"use strict";
-var __sommen = {};
+var __sommen = Object.create(null);
+var __meldingen = [];
 var __rng = function () { return 0.5; };
 Math.random = function () { return __rng(); };
 var Date = undefined;
@@ -45,14 +46,25 @@ var Toets = {
       '<text x="' + lx + '" y="' + (ly + 4.5) + '" font-size="13" font-weight="bold" text-anchor="middle" font-family="sans-serif">' + n + '</text>';
   },
   start: function (def) {
+    var dubbel = Object.create(null);
     (def.secties || []).forEach(function (s) {
       (s.onderwerpen || []).forEach(function (o, oi) {
         var varianten = o.varianten || [o];
-        varianten.forEach(function (q, vi) {
+        varianten.forEach(function (q) {
           if (q.type !== "som") return;
-          __sommen[o.varianten ? s.id + "." + (oi + 1) + "." + (vi + 1) : s.id + "." + (oi + 1)] = q.maak;
+          if (typeof q.sleutel !== "string" || !q.sleutel) {
+            __meldingen.push("som in onderdeel " + s.id + ", onderwerp " + (oi + 1) + ", heeft geen sleutel");
+          } else if (q.sleutel in __sommen) {
+            dubbel[q.sleutel] = true;
+          } else {
+            __sommen[q.sleutel] = q.maak;
+          }
         });
       });
+    });
+    Object.keys(dubbel).forEach(function (k) {
+      delete __sommen[k];
+      __meldingen.push("sleutel " + k + " hoort bij meer dan een som");
     });
   }
 };
@@ -73,6 +85,9 @@ type script struct {
 	maak  map[string]goja.Callable
 	maakH goja.Callable
 	rng   *nakijken.Toeval
+	// meldingen zijn de sommen die niet meedoen: zonder sleutel, of met een
+	// sleutel die twee keer voorkomt.
+	meldingen []string
 }
 
 // Sommen houdt de geladen scripts. Het is veilig voor gelijktijdig gebruik.
@@ -121,9 +136,22 @@ func (s *Sommen) Laad(naam, bron string) error {
 			sc.maak[k] = f
 		}
 	}
+	for _, m := range lijst(sc.vm.Get("__meldingen").Export()) {
+		sc.meldingen = append(sc.meldingen, tekst(m))
+	}
 	s.mu.Lock()
 	s.scripts[naam] = sc
 	s.mu.Unlock()
+	return nil
+}
+
+// Meldingen geeft de fouten in de sleutels van een script.
+func (s *Sommen) Meldingen(script string) []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if sc := s.scripts[script]; sc != nil {
+		return sc.meldingen
+	}
 	return nil
 }
 
